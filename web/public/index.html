@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Human-Tetris • Người Đi Xuyên Tường AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Pixelify+Sans:wght@500;600;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgpu@4.22.0/dist/tf-backend-webgpu.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/posenet@2.2.2/dist/posenet.min.js"></script>
+</head>
+
+<body>
+  <div class="poster-sheet">
+    <header class="poster-header">
+      <div class="brand-lockup">
+        <img src="/sprites/mascot.svg" alt="Human-Tetris Mascot" class="mascot-img" />
+        <div class="brand-titles">
+          <h1>Human-Tetris</h1>
+          <p class="subtitle">Game Người Đi Xuyên Tường • AI nhận diện 6 dáng đứng (Deno + WebGPU)</p>
+        </div>
+      </div>
+
+      <!-- Decorative Tetris block clusters matching poster header -->
+      <div class="header-blocks" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="108" height="108">
+          <!-- Blue T-piece -->
+          <g stroke="#262830" stroke-width="1.5">
+            <rect x="76" y="4" width="14" height="14" fill="#4d8ee0" />
+            <rect x="90" y="4" width="14" height="14" fill="#4d8ee0" />
+            <rect x="104" y="4" width="14" height="14" fill="#4d8ee0" />
+            <rect x="90" y="18" width="14" height="14" fill="#4d8ee0" />
+            <!-- Red Z-piece -->
+            <rect x="28" y="44" width="14" height="14" fill="#e43d30" />
+            <rect x="42" y="44" width="14" height="14" fill="#e43d30" />
+            <rect x="42" y="58" width="14" height="14" fill="#e43d30" />
+            <rect x="56" y="58" width="14" height="14" fill="#e43d30" />
+            <!-- Green L-piece -->
+            <rect x="56" y="72" width="14" height="14" fill="#64b34a" />
+            <rect x="70" y="72" width="14" height="14" fill="#64b34a" />
+            <rect x="84" y="72" width="14" height="14" fill="#64b34a" />
+            <rect x="84" y="58" width="14" height="14" fill="#64b34a" />
+          </g>
+        </svg>
+      </div>
+    </header>
+
+    <hr class="poster-rule-thick" />
+
+    <main id="lobby-screen" class="lobby-screen">
+      <!-- Section 01: Choose Mode -->
+      <section class="poster-section">
+        <div class="section-heading">
+          <span class="sec-num green">01</span>
+          <h2>CHỌN CHẾ ĐỘ CHƠI</h2>
+        </div>
+
+        <div class="mode-grid">
+          <article class="mode-card">
+            <div class="mode-card-top">
+              <span class="mode-chip chip-blue">1 NGƯỜI CHƠI</span>
+              <h3>Single Mode</h3>
+            </div>
+            <ul>
+              <li>Mỗi lượt chơi có <strong>3 tim ♥♥♥</strong>.</li>
+              <li>Giữ đúng tư thế <strong>1.5 giây</strong> để skip sớm, hoặc giữ đúng pose ngay lúc chạm tường đều qua.
+              </li>
+              <li>Chuỗi thắng càng cao, tốc độ tường di chuyển càng nhanh!</li>
+            </ul>
+            <button id="btn-start-single" class="btn-pixel btn-blue">Chơi Single</button>
+          </article>
+
+          <article class="mode-card">
+            <div class="mode-card-top">
+              <span class="mode-chip chip-orange">2 NGƯỜI CHƠI • CHIA ĐÔI CAMERA</span>
+              <h3>Duo Mode</h3>
+            </div>
+            <ul>
+              <li>Chia camera thành 2 phần: <strong>Nửa Trái (P1)</strong> và <strong>Nửa Phải (P2)</strong>.</li>
+              <li><strong>2 AI Model độc lập</strong> xử lý song song bằng chung engine Single.</li>
+              <li>Mỗi người 3 tim — xem ai thua trước!</li>
+            </ul>
+            <button id="btn-start-duo" class="btn-pixel btn-orange">Chơi Duo</button>
+          </article>
+        </div>
+      </section>
+
+      <hr class="poster-rule-thin" />
+
+      <!-- Section 02: 6 Poses & Punched-out Walls -->
+      <section class="poster-section">
+        <div class="section-heading">
+          <span class="sec-num blue">02</span>
+          <h2>6 DÁNG ĐỨNG &amp; TƯỜNG ĐỤC LỖ</h2>
+        </div>
+
+        <div id="sprite-gallery" class="sprite-gallery"></div>
+      </section>
+
+      <hr class="poster-rule-thin" />
+
+      <!-- Section 03: Quick Settings -->
+      <section class="poster-section">
+        <div class="section-heading-row">
+          <div class="section-heading">
+            <span class="sec-num orange">03</span>
+            <h2>CÀI ĐẶT NHANH</h2>
+          </div>
+          <div class="corner-blocks" aria-hidden="true">
+            <svg viewBox="0 0 64 48" width="52" height="38">
+              <g stroke="#262830" stroke-width="1.5">
+                <rect x="18" y="4" width="14" height="14" fill="#f6c927" />
+                <rect x="32" y="4" width="14" height="14" fill="#f6c927" />
+                <rect x="46" y="4" width="14" height="14" fill="#f6c927" />
+                <rect x="18" y="18" width="14" height="14" fill="#f59223" />
+                <rect x="32" y="18" width="14" height="14" fill="#f59223" />
+                <rect x="46" y="18" width="14" height="14" fill="#f59223" />
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <div class="settings-bar">
+          <label class="toggle">
+            <input type="checkbox" id="opt-mirror" checked />
+            <span>Lật gương camera</span>
+          </label>
+          <label class="toggle">
+            <input type="checkbox" id="opt-mute" />
+            <span>Tắt âm thanh</span>
+          </label>
+          <label class="slider-wrap">
+            <span>Độ nhạy AI: <strong id="opt-threshold-val">65%</strong></span>
+            <input type="range" id="opt-threshold" min="0.4" max="0.9" step="0.05" value="0.65" />
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <main id="game-screen" class="game-screen hidden">
+      <div class="game-controls">
+        <button id="btn-back-lobby" class="btn-pixel btn-light">← Về sảnh</button>
+        <div id="camera-notice" class="camera-notice hidden"></div>
+        <div class="game-controls-right">
+          <button id="btn-fullscreen" class="btn-pixel btn-light">⛶ Toàn màn hình</button>
+          <button id="btn-restart-match" class="btn-pixel btn-yellow">↻ Chơi lại</button>
+        </div>
+      </div>
+
+      <div id="arena-grid" class="arena-grid is-single"></div>
+
+      <div id="duo-camera-dock" class="duo-camera-dock hidden">
+        <canvas id="duo-camera-canvas" width="640" height="320"></canvas>
+      </div>
+    </main>
+
+    <div id="loading-overlay" class="overlay hidden">
+      <div class="modal-card">
+        <div class="spinner"></div>
+        <p id="loading-text">Đang tải...</p>
+      </div>
+    </div>
+
+    <div id="result-modal" class="overlay hidden">
+      <div class="modal-card result-card">
+        <h2 id="result-title">KẾT QUẢ</h2>
+        <div id="result-body"></div>
+        <div class="modal-actions">
+          <button id="btn-modal-replay" class="btn-pixel btn-green">Chơi lại</button>
+          <button id="btn-modal-lobby" class="btn-pixel btn-light">Về sảnh</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/dist/app.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,22 @@
+{
+  "imports": {
+    "@std/assert": "jsr:@std/assert@1",
+    "@std/path": "jsr:@std/path@1"
+  },
+  "tasks": {
+    "sprites": "deno run --allow-write scripts/generate_sprites.ts",
+    "build": "deno bundle --platform browser web/src/main.ts -o web/public/dist/app.js",
+    "start": "deno run --allow-net --allow-read --allow-env=PORT,MODEL_DIR,DEBUG web/server.ts",
+    "dev": "deno task sprites && deno task build && DEBUG=1 deno task start",
+    "test": "deno test"
+  },
+  "lint": {
+    "exclude": ["web/public/dist"]
+  },
+  "fmt": {
+    "exclude": ["web/public/dist"]
+  },
+  "compilerOptions": {
+    "lib": ["deno.window", "dom", "dom.iterable"]
+  }
+}
