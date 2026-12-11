@@ -119,10 +119,12 @@ function buildSilhouetteGeometry(
   fill: string,
   stroke: string,
 ): string {
+  const torsoStrokeW = Math.max(14, limbStrokeWidth * 0.45);
+  const headStroke = fill === "none" ? `stroke-width="${torsoStrokeW}"` : `stroke="none"`;
   return `
     <g fill="${fill}" stroke="${stroke}" stroke-linecap="square" stroke-linejoin="miter">
-      <rect x="${HEAD_CENTER.x - headR}" y="${HEAD_CENTER.y - headR}" width="${headR * 2}" height="${headR * 2}" rx="4" stroke="none" />
-      <path d="${torsoPath()}" stroke-width="${Math.max(12, limbStrokeWidth * 0.45)}" />
+      <rect x="${HEAD_CENTER.x - headR}" y="${HEAD_CENTER.y - headR}" width="${headR * 2}" height="${headR * 2}" rx="4" ${headStroke} />
+      <path d="${torsoPath()}" stroke-width="${torsoStrokeW}" />
       <path d="${limbPath(pose.leftArm)}" fill="none" stroke-width="${limbStrokeWidth}" />
       <path d="${limbPath(pose.rightArm)}" fill="none" stroke-width="${limbStrokeWidth}" />
       <path d="${limbPath(pose.leftLeg)}" fill="none" stroke-width="${limbStrokeWidth}" />
@@ -355,14 +357,14 @@ function generateWallSvg(pose: PoseSpec): string {
     </g>
 
     <!-- Crisp dark ink frame -->
-    <rect x="8" y="8" width="624" height="464" rx="14" fill="none" stroke="#262830" stroke-width="5" />
+    <rect x="8" y="8" width="624" height="464" rx="14" fill="none" stroke="#262830" stroke-width="8" />
   </g>
 
-  <!-- Crisp dark-ink + pose-accent rim around the cutout hole (masked to keep hole transparent) -->
+  <!-- Crisp dark-ink + pose-accent rim around the entire cutout hole (including head) -->
   <g mask="url(#cutoutMask_${pose.id})">
     <g transform="${transform}">
-      ${buildSilhouetteGeometry(pose, 54, HEAD_RADIUS + 16, "none", "#262830")}
-      ${buildSilhouetteGeometry(pose, 48, HEAD_RADIUS + 13, "none", pose.accent)}
+      ${buildSilhouetteGeometry(pose, 64, HEAD_RADIUS + 20, "none", "#262830")}
+      ${buildSilhouetteGeometry(pose, 54, HEAD_RADIUS + 15, "none", pose.accent)}
     </g>
   </g>
 

@@ -53,30 +53,30 @@
     </g>
 
     <!-- Crisp dark ink frame -->
-    <rect x="8" y="8" width="624" height="464" rx="14" fill="none" stroke="#262830" stroke-width="5" />
+    <rect x="8" y="8" width="624" height="464" rx="14" fill="none" stroke="#262830" stroke-width="8" />
   </g>
 
-  <!-- Crisp dark-ink + pose-accent rim around the cutout hole (masked to keep hole transparent) -->
+  <!-- Crisp dark-ink + pose-accent rim around the entire cutout hole (including head) -->
   <g mask="url(#cutoutMask_x_shaped)">
     <g transform="translate(96, 26) scale(1.12)">
       
     <g fill="none" stroke="#262830" stroke-linecap="square" stroke-linejoin="miter">
-      <rect x="160" y="68" width="80" height="80" rx="4" stroke="none" />
+      <rect x="156" y="64" width="88" height="88" rx="4" stroke-width="28.8" />
+      <path d="M 162 154 L 238 154 L 226 236 L 174 236 Z" stroke-width="28.8" />
+      <path d="M 162 154 L 120 112 L 78 70" fill="none" stroke-width="64" />
+      <path d="M 238 154 L 280 112 L 322 70" fill="none" stroke-width="64" />
+      <path d="M 174 236 L 136 286 L 98 338" fill="none" stroke-width="64" />
+      <path d="M 226 236 L 264 286 L 302 338" fill="none" stroke-width="64" />
+    </g>
+  
+      
+    <g fill="none" stroke="#29a8a8" stroke-linecap="square" stroke-linejoin="miter">
+      <rect x="161" y="69" width="78" height="78" rx="4" stroke-width="24.3" />
       <path d="M 162 154 L 238 154 L 226 236 L 174 236 Z" stroke-width="24.3" />
       <path d="M 162 154 L 120 112 L 78 70" fill="none" stroke-width="54" />
       <path d="M 238 154 L 280 112 L 322 70" fill="none" stroke-width="54" />
       <path d="M 174 236 L 136 286 L 98 338" fill="none" stroke-width="54" />
       <path d="M 226 236 L 264 286 L 302 338" fill="none" stroke-width="54" />
-    </g>
-  
-      
-    <g fill="none" stroke="#29a8a8" stroke-linecap="square" stroke-linejoin="miter">
-      <rect x="163" y="71" width="74" height="74" rx="4" stroke="none" />
-      <path d="M 162 154 L 238 154 L 226 236 L 174 236 Z" stroke-width="21.6" />
-      <path d="M 162 154 L 120 112 L 78 70" fill="none" stroke-width="48" />
-      <path d="M 238 154 L 280 112 L 322 70" fill="none" stroke-width="48" />
-      <path d="M 174 236 L 136 286 L 98 338" fill="none" stroke-width="48" />
-      <path d="M 226 236 L 264 286 L 302 338" fill="none" stroke-width="48" />
     </g>
   
     </g>

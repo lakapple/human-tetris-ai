@@ -18,8 +18,8 @@ export interface StageLayout {
 }
 
 const CHAR_MIN_CONFIDENCE = 0.45;
-const CHAR_CENTER_Y_NORM = 0.62; // 0 = top, 1 = bottom -> spans y = 0.37H..0.87H
-const CHAR_HEIGHT_FRAC = 0.5; // Exactly 1/2 of stage height
+const CHAR_CENTER_Y_NORM = 0.62; // 0 = top, 1 = bottom
+const CHAR_HEIGHT_FRAC = 0.65; // Matches enlarged wallScale=0.72 cutout (0.72 * 448/480 ≈ 0.67)
 
 export function computeStageLayout(
   lane: LaneState,
@@ -47,7 +47,7 @@ export function computeStageLayout(
     halfH: charHalfH,
   };
 
-  // Wall descends from upper horizon (y = 0.24H, scale = 0.20) down to y = 0.62H, scale = 0.55 at progress=1
+  // Wall descends from upper horizon (y = 0.24H, scale = 0.28) down to y = 0.62H, scale = 0.72 at progress=1
   const wall = lane.wall;
   const clampedP = Math.max(0, Math.min(wall.progress, 1.45));
   let wallScale: number;
@@ -55,11 +55,11 @@ export function computeStageLayout(
 
   if (clampedP <= 1.0) {
     const eased = Math.pow(clampedP, 1.35);
-    wallScale = 0.2 + 0.35 * eased; // 0.20 -> 0.55
+    wallScale = 0.28 + 0.44 * eased; // 0.28 -> 0.72
     wallCenterYNorm = 0.24 + (CHAR_CENTER_Y_NORM - 0.24) * eased; // 0.24 -> 0.62
   } else {
     const over = clampedP - 1.0;
-    wallScale = 0.55 + over * 0.82;
+    wallScale = 0.72 + over * 0.85;
     wallCenterYNorm = CHAR_CENTER_Y_NORM + over * 0.08;
   }
 
