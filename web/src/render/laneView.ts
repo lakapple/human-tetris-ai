@@ -35,7 +35,6 @@ export class LaneView {
   private targetNameEl: HTMLElement;
   private targetHintEl: HTMLElement;
   private holdFillEl: HTMLElement;
-  private holdTextEl: HTMLElement;
   private statusBannerEl: HTMLElement;
 
   constructor(playerName: string, sideLabel: string, showPip = true) {
@@ -67,19 +66,15 @@ export class LaneView {
             <div class="target-hint" data-role="target-hint"></div>
           </div>
         </div>
-        <div class="hold-overlay">
-          <div class="hold-label">
-            <span>SKIP SỚM (${HOLD_REQUIRED_SEC.toFixed(1)}s)</span>
-            <strong data-role="hold-text">0.00s / ${HOLD_REQUIRED_SEC.toFixed(2)}s</strong>
-          </div>
-          <div class="hold-track">
-            <div class="hold-fill" data-role="hold-fill"></div>
-          </div>
-        </div>
         <div class="camera-pip ${showPip ? "" : "hidden"}">
           <canvas class="pip-canvas" width="256" height="256"></canvas>
         </div>
         <div class="status-banner hidden" data-role="status-banner"></div>
+      </div>
+      <div class="hold-overlay" aria-label="Skip sớm">
+        <div class="hold-track">
+          <div class="hold-fill" data-role="hold-fill"></div>
+        </div>
       </div>
     `;
 
@@ -96,7 +91,6 @@ export class LaneView {
     this.targetNameEl = this.root.querySelector('[data-role="target-name"]') as HTMLElement;
     this.targetHintEl = this.root.querySelector('[data-role="target-hint"]') as HTMLElement;
     this.holdFillEl = this.root.querySelector('[data-role="hold-fill"]') as HTMLElement;
-    this.holdTextEl = this.root.querySelector('[data-role="hold-text"]') as HTMLElement;
     this.statusBannerEl = this.root.querySelector('[data-role="status-banner"]') as HTMLElement;
   }
 
@@ -195,7 +189,6 @@ export class LaneView {
     const holdRatio = Math.min(1, lane.wall.holdElapsed / HOLD_REQUIRED_SEC);
     this.holdFillEl.style.width = `${(holdRatio * 100).toFixed(1)}%`;
     this.holdFillEl.style.background = meta.accent;
-    this.holdTextEl.textContent = `${lane.wall.holdElapsed.toFixed(2)}s / ${HOLD_REQUIRED_SEC.toFixed(2)}s`;
 
     // Pass / Hit / Game Over status banner
     if (lane.gameOver) {

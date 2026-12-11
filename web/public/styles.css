@@ -398,6 +398,16 @@ body.in-game .poster-sheet {
   gap: 8px;
 }
 
+.game-controls .btn-pixel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .camera-notice {
   background: #fef3c7;
   border: 2px solid var(--ink);
@@ -523,63 +533,57 @@ body.in-game .poster-sheet {
 
 .target-overlay {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  background: rgba(255, 255, 255, 0.95);
+  top: 12px;
+  left: 12px;
+  background: rgba(255, 255, 255, 0.96);
   border: 2px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 6px 10px;
+  box-shadow: 4px 4px 0 var(--ink);
+  padding: 10px 16px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  max-width: 72%;
+  gap: 14px;
+  max-width: 78%;
 }
 
 .target-sprite {
-  width: 56px;
-  height: 56px;
+  width: 84px;
+  height: 84px;
   object-fit: contain;
   flex-shrink: 0;
 }
 
 .target-label {
   font-family: "Pixelify Sans", monospace;
-  font-size: 0.72rem;
+  font-size: 0.84rem;
   letter-spacing: 0.06em;
   color: var(--muted);
 }
 
 .target-name {
   font-weight: 800;
-  font-size: 0.96rem;
+  font-size: 1.25rem;
 }
 
 .target-hint {
-  font-size: 0.74rem;
+  font-size: 0.9rem;
   color: var(--ink);
 }
 
 .hold-overlay {
-  position: absolute;
-  left: 10px;
-  right: calc(min(22%, 210px) + 20px);
-  bottom: 10px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 2px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 7px 10px;
-}
-
-.lane-card.no-pip .hold-overlay {
-  right: 10px;
+  width: 100%;
+  flex-shrink: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .camera-pip {
   position: absolute;
   right: 10px;
   bottom: 10px;
-  width: 22%;
-  max-width: 210px;
+  width: 28%;
+  max-width: 280px;
   aspect-ratio: 1 / 1;
   background: #1e293b;
   border: 2px solid var(--ink);
@@ -590,7 +594,7 @@ body.in-game .poster-sheet {
 .duo-camera-dock {
   position: relative;
   margin: 0 auto;
-  height: clamp(160px, 28vh, 270px);
+  height: clamp(190px, 32vh, 330px);
   aspect-ratio: 2 / 1;
   max-width: 100%;
   flex-shrink: 0;
@@ -612,19 +616,12 @@ body.in-game .poster-sheet {
   display: block;
 }
 
-.hold-label {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.78rem;
-  font-weight: 700;
-  margin-bottom: 5px;
-}
-
 .hold-track {
   width: 100%;
-  height: 10px;
-  background: #e2e8f0;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.88);
   border: 1.5px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
   overflow: hidden;
 }
 
