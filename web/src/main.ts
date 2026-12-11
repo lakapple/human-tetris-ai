@@ -319,6 +319,9 @@ class HumanTetrisApp {
           this.singleLane.state,
           this.debugMode ? this.camera.captureSingleRawPng() : null,
           this.debugMode,
+          this.debugMode
+            ? (this.classifiers[0]?.captureFocusedPng(this.camera.singleSquareCanvas) ?? null)
+            : null,
         );
         return;
       }
@@ -348,6 +351,12 @@ class HumanTetrisApp {
           this.duoController.getMatchState(),
           this.debugMode ? this.camera.captureDuoRawPng() : null,
           this.debugMode,
+          this.debugMode
+            ? [
+              this.classifiers[0]?.captureFocusedPng(this.camera.leftCropCanvas) ?? null,
+              this.classifiers[1]?.captureFocusedPng(this.camera.rightCropCanvas) ?? null,
+            ]
+            : [null, null],
         );
         return;
       }

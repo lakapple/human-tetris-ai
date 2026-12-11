@@ -144,6 +144,27 @@ export class CameraManager {
     fullCtx.drawImage(this.videoEl, 0, 0, vw, vh, offX, 0, drawW, drawH);
     fullCtx.restore();
 
+    // Replicate outermost pixel columns to fill any horizontal pillarbox
+    // (preserving 100% vertical height while matching augment-data.ts border replication).
+    if (offX > 0) {
+      fullCtx.drawImage(this.duoFullCanvas, offX, 0, 1, DUO_CAM_H, 0, 0, offX, DUO_CAM_H);
+    }
+    const rightEdgeX = offX + drawW;
+    const rightPadW = DUO_CAM_W - rightEdgeX;
+    if (rightPadW > 0) {
+      fullCtx.drawImage(
+        this.duoFullCanvas,
+        rightEdgeX - 1,
+        0,
+        1,
+        DUO_CAM_H,
+        rightEdgeX,
+        0,
+        rightPadW,
+        DUO_CAM_H,
+      );
+    }
+
     this.leftCropCanvas.getContext("2d")?.drawImage(
       this.duoFullCanvas,
       DUO_LEFT_X,

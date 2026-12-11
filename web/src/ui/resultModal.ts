@@ -30,6 +30,7 @@ export class ResultModal {
   }
 
   private renderDebugHtml(
+    title: string,
     dataUrl: string | null,
     metaLines: string[],
     filename: string,
@@ -38,13 +39,13 @@ export class ResultModal {
     return `
       <div class="debug-snapshot-box">
         <div class="debug-snapshot-head">
-          <span>DEBUG • ẢNH CHỤP CUỐI CÙNG</span>
+          <span>${title}</span>
           <a class="btn-pixel btn-light debug-download-btn" href="${dataUrl}" download="${filename}">
             ⬇ Tải PNG
           </a>
         </div>
-        <img class="debug-snapshot-img" src="${dataUrl}" alt="Last frame debug snapshot" />
-        <div class="debug-meta">${metaLines.join("<br />")}</div>
+        <img class="debug-snapshot-img" src="${dataUrl}" alt="${title}" />
+        ${metaLines.length > 0 ? `<div class="debug-meta">${metaLines.join("<br />")}</div>` : ""}
       </div>
     `;
   }
@@ -53,6 +54,7 @@ export class ResultModal {
     state: LaneState,
     debugPngUrl: string | null,
     debugMode: boolean,
+    focusedPngUrl: string | null = null,
   ): void {
     let debugHtml = "";
 
@@ -70,18 +72,28 @@ export class ResultModal {
         mode: "single",
         timestamp: ts,
         dataUrl: debugPngUrl,
+        focusedDataUrl: focusedPngUrl,
         targetPose: state.wall.targetPose,
         prediction: pred,
       };
 
-      debugHtml = this.renderDebugHtml(
-        debugPngUrl,
-        [
-          `Tường cuối: <strong>${state.wall.targetPose}</strong> • AI: <strong>${pred.topLabel}</strong> (${(pred.topConfidence * 100).toFixed(1)}%)`,
-          topProbs ? `Top 3: ${topProbs}` : "",
-        ].filter(Boolean),
-        `human-tetris-single-${ts}.png`,
-      );
+      debugHtml = [
+        this.renderDebugHtml(
+          "DEBUG • ẢNH GỐC CUỐI CÙNG",
+          debugPngUrl,
+          [
+            `Tường cuối: <strong>${state.wall.targetPose}</strong> • AI: <strong>${pred.topLabel}</strong> (${(pred.topConfidence * 100).toFixed(1)}%)`,
+            topProbs ? `Top 3: ${topProbs}` : "",
+          ].filter(Boolean),
+          `human-tetris-single-${ts}.png`,
+        ),
+        this.renderDebugHtml(
+          "DEBUG • ẢNH SAU AUTO-FOCUS CROP",
+          focusedPngUrl,
+          [],
+          `human-tetris-single-focus-${ts}.png`,
+        ),
+      ].join("");
     }
 
     this.titleEl.textContent = "KẾT THÚC LƯỢT CHƠI";
@@ -100,6 +112,7 @@ export class ResultModal {
     match: DuoMatchState,
     debugPngUrl: string | null,
     debugMode: boolean,
+    focusedPngUrls: [string | null, string | null] = [null, null],
   ): void {
     let debugHtml = "";
 
@@ -110,6 +123,7 @@ export class ResultModal {
         mode: "duo",
         timestamp: ts,
         dataUrl: debugPngUrl,
+        focusedDataUrls: focusedPngUrls,
         left: {
           targetPose: match.left.wall.targetPose,
           prediction: match.left.lastPrediction,
@@ -120,14 +134,29 @@ export class ResultModal {
         },
       };
 
-      debugHtml = this.renderDebugHtml(
-        debugPngUrl,
-        [
-          `P1 tường: <strong>${match.left.wall.targetPose}</strong> • AI: <strong>${match.left.lastPrediction.topLabel}</strong> (${(match.left.lastPrediction.topConfidence * 100).toFixed(1)}%)`,
-          `P2 tường: <strong>${match.right.wall.targetPose}</strong> • AI: <strong>${match.right.lastPrediction.topLabel}</strong> (${(match.right.lastPrediction.topConfidence * 100).toFixed(1)}%)`,
-        ],
-        `human-tetris-duo-${ts}.png`,
-      );
+      debugHtml = [
+        this.renderDebugHtml(
+          "DEBUG • ẢNH GỐC DUO CUỐI CÙNG",
+          debugPngUrl,
+          [
+            `P1 tường: <strong>${match.left.wall.targetPose}</strong> • AI: <strong>${match.left.lastPrediction.topLabel}</strong> (${(match.left.lastPrediction.topConfidence * 100).toFixed(1)}%)`,
+            `P2 tường: <strong>${match.right.wall.targetPose}</strong> • AI: <strong>${match.right.lastPrediction.topLabel}</strong> (${(match.right.lastPrediction.topConfidence * 100).toFixed(1)}%)`,
+          ],
+          `human-tetris-duo-${ts}.png`,
+        ),
+        this.renderDebugHtml(
+          "DEBUG • P1 SAU AUTO-FOCUS CROP",
+          focusedPngUrls[0],
+          [],
+          `human-tetris-duo-p1-focus-${ts}.png`,
+        ),
+        this.renderDebugHtml(
+          "DEBUG • P2 SAU AUTO-FOCUS CROP",
+          focusedPngUrls[1],
+          [],
+          `human-tetris-duo-p2-focus-${ts}.png`,
+        ),
+      ].join("");
     }
 
     if (match.winner === "left") {

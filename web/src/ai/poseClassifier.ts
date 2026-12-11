@@ -16,6 +16,23 @@ interface ModelMetadata {
   };
 }
 
+const BODY_KEYPOINTS = new Set([
+  "leftShoulder",
+  "rightShoulder",
+  "leftElbow",
+  "rightElbow",
+  "leftWrist",
+  "rightWrist",
+  "leftHip",
+  "rightHip",
+  "leftKnee",
+  "rightKnee",
+  "leftAnkle",
+  "rightAnkle",
+]);
+
+const MIN_VISIBLE_BODY_KEYPOINTS = 6;
+
 interface PadBox {
   padT: number;
   padB: number;
@@ -23,6 +40,12 @@ interface PadBox {
   padR: number;
   paddedW: number;
   paddedH: number;
+}
+
+interface FocusBox {
+  cx: number;
+  cy: number;
+  side: number;
 }
 
 function computePadBox(
@@ -161,6 +184,8 @@ export class PoseClassifierInstance {
   private posenetModel: any = null;
   private disposed = false;
   private smoothedKeypoints: Keypoint[] = [];
+  private focusBox: FocusBox | null = null;
+  private missedFocusFrames = 0;
 
   constructor(name: string) {
     this.name = name;
@@ -262,10 +287,14 @@ export class PoseClassifierInstance {
     const posenet = getPoseNet();
     const srcW = inputCanvas.width || this.inputRes.width;
     const srcH = inputCanvas.height || this.inputRes.height;
+    const cropRect = this.getCropRect(srcW, srcH);
 
     const outTensors = tf.tidy(() => {
       const img = tf.browser.fromPixels(inputCanvas);
-      const resized = padAndResizeTo(tf, img, this.inputRes.height, this.inputRes.width);
+      const cropped = (cropRect.side < srcW || cropRect.side < srcH)
+        ? tf.slice(img, [cropRect.y0, cropRect.x0, 0], [cropRect.side, cropRect.side, 3])
+        : img;
+      const resized = padAndResizeTo(tf, cropped, this.inputRes.height, this.inputRes.width);
       const { heatmapScores, offsets, displacementFwd, displacementBwd } =
         this.posenetModel.baseModel.predict(resized);
       const concat = tf.concat([heatmapScores, offsets], 2).reshape([1, -1]);
@@ -331,19 +360,37 @@ export class PoseClassifierInstance {
       this.inputRes.width,
       this.inputRes.height,
     );
-    const rawKeypoints = normalizePoseKeypoints(
+    const cropKeypoints = normalizePoseKeypoints(
       primaryPose,
       this.inputRes.width,
       this.inputRes.height,
-      srcW,
-      srcH,
+      cropRect.side,
+      cropRect.side,
     );
+    const rawKeypoints = cropKeypoints.map((kp) => ({
+      part: kp.part,
+      score: kp.score,
+      position: {
+        x: Math.max(0, Math.min(1, (cropRect.x0 + kp.position.x * cropRect.side) / srcW)),
+        y: Math.max(0, Math.min(1, (cropRect.y0 + kp.position.y * cropRect.side) / srcH)),
+      },
+    }));
+    this.updateFocusBox(rawKeypoints);
     const keypoints = this.smoothKeypoints(rawKeypoints);
 
-    const rawLabel = this.labels[bestIdx] ?? "unknown";
+    const visibleBodyCount = rawKeypoints.filter(
+      (kp) => BODY_KEYPOINTS.has(kp.part) && kp.score >= 0.35,
+    ).length;
+
+    const rawLabel = visibleBodyCount >= MIN_VISIBLE_BODY_KEYPOINTS
+      ? (this.labels[bestIdx] ?? "unknown")
+      : "unknown";
+    const topLabel = normalizeModelLabel(rawLabel);
     return {
-      topLabel: normalizeModelLabel(rawLabel),
-      topConfidence: Math.max(0, bestProb),
+      topLabel,
+      topConfidence: topLabel === "unknown" && visibleBodyCount < MIN_VISIBLE_BODY_KEYPOINTS
+        ? 1.0
+        : Math.max(0, bestProb),
       probabilities,
       keypoints,
     };
@@ -368,6 +415,89 @@ export class PoseClassifierInstance {
     this.classifier = null;
     this.posenetModel = null;
     this.smoothedKeypoints = [];
+    this.focusBox = null;
+    this.missedFocusFrames = 0;
+  }
+
+  private getCropRect(srcW: number, srcH: number): { x0: number; y0: number; side: number } {
+    const fullSide = Math.min(srcW, srcH);
+    if (!this.focusBox) {
+      return { x0: 0, y0: 0, side: fullSide };
+    }
+    const side = Math.max(32, Math.min(fullSide, Math.round(this.focusBox.side * fullSide)));
+    const x0 = Math.max(0, Math.min(srcW - side, Math.round(this.focusBox.cx * srcW - side / 2)));
+    const y0 = Math.max(0, Math.min(srcH - side, Math.round(this.focusBox.cy * srcH - side / 2)));
+    return { x0, y0, side };
+  }
+
+  public captureFocusedPng(inputCanvas: HTMLCanvasElement): string | null {
+    try {
+      const srcW = inputCanvas.width || this.inputRes.width;
+      const srcH = inputCanvas.height || this.inputRes.height;
+      const { x0, y0, side } = this.getCropRect(srcW, srcH);
+      const canvas = document.createElement("canvas");
+      canvas.width = side;
+      canvas.height = side;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(inputCanvas, x0, y0, side, side, 0, 0, side, side);
+      return canvas.toDataURL("image/png");
+    } catch {
+      return null;
+    }
+  }
+
+  private updateFocusBox(keypoints: Keypoint[]): void {
+    const valid = keypoints.filter((kp) => kp.score >= 0.35);
+    const hasAnkle = valid.some(
+      (kp) => kp.part === "leftAnkle" || kp.part === "rightAnkle",
+    );
+
+    // Never zoom in if ankles aren't visible — otherwise the crop can lock onto
+    // the upper body in a feedback loop and permanently cut off the legs.
+    if (valid.length < 7 || !hasAnkle) {
+      this.missedFocusFrames++;
+      if (this.missedFocusFrames >= 3) {
+        this.focusBox = null;
+      } else if (this.focusBox) {
+        this.focusBox = {
+          cx: this.focusBox.cx + (0.5 - this.focusBox.cx) * 0.35,
+          cy: this.focusBox.cy + (0.5 - this.focusBox.cy) * 0.35,
+          side: this.focusBox.side + (1.0 - this.focusBox.side) * 0.35,
+        };
+      }
+      return;
+    }
+
+    this.missedFocusFrames = 0;
+    let minX = 1;
+    let maxX = 0;
+    let minY = 1;
+    let maxY = 0;
+    for (const kp of valid) {
+      minX = Math.min(minX, kp.position.x);
+      maxX = Math.max(maxX, kp.position.x);
+      minY = Math.min(minY, kp.position.y);
+      maxY = Math.max(maxY, kp.position.y);
+    }
+
+    const bw = maxX - minX;
+    const bh = maxY - minY;
+    const targetCx = (minX + maxX) / 2;
+    const targetCy = (minY + maxY) / 2 - bh * 0.03;
+    const targetSide = Math.max(0.72, Math.min(1.0, Math.max(bw * 1.55, bh * 1.38)));
+
+    if (!this.focusBox) {
+      this.focusBox = { cx: targetCx, cy: targetCy, side: targetSide };
+      return;
+    }
+
+    const alpha = 0.25;
+    this.focusBox = {
+      cx: this.focusBox.cx + (targetCx - this.focusBox.cx) * alpha,
+      cy: this.focusBox.cy + (targetCy - this.focusBox.cy) * alpha,
+      side: this.focusBox.side + (targetSide - this.focusBox.side) * alpha,
+    };
   }
 
   private smoothKeypoints(next: Keypoint[]): Keypoint[] {
