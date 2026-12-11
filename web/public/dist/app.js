@@ -929,8 +929,9 @@ var CameraManager = class {
     return true;
   }
   /**
-   * Draws the raw webcam video at full vertical height (zero top/bottom crop)
-   * into the 2:1 Duo frame, then extracts two 1:1 square crops (left = P1, right = P2).
+   * Center-crops (cover) the raw webcam video to an exact 2:1 Duo frame with
+   * zero left/right padding, then extracts two full 1:1 square crops
+   * (left = P1, right = P2).
    */
   updateDuoFrames() {
     if (this.videoEl.readyState < 2 || this.videoEl.videoWidth === 0) {
@@ -938,28 +939,28 @@ var CameraManager = class {
     }
     const vw = this.videoEl.videoWidth;
     const vh = this.videoEl.videoHeight;
-    const drawH = DUO_CAM_H;
-    const drawW = Math.round(drawH * (vw / vh));
-    const offX = Math.round((DUO_CAM_W - drawW) / 2);
+    const targetAspect = DUO_CAM_W / DUO_CAM_H;
+    const videoAspect = vw / vh;
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+    if (videoAspect < targetAspect) {
+      sh = vw / targetAspect;
+      sy = (vh - sh) / 2;
+    } else if (videoAspect > targetAspect) {
+      sw = vh * targetAspect;
+      sx = (vw - sw) / 2;
+    }
     const fullCtx = this.duoFullCanvas.getContext("2d");
     if (!fullCtx) return false;
-    fullCtx.fillStyle = "#0f172a";
-    fullCtx.fillRect(0, 0, DUO_CAM_W, DUO_CAM_H);
     fullCtx.save();
     if (this.mirror) {
       fullCtx.translate(DUO_CAM_W, 0);
       fullCtx.scale(-1, 1);
     }
-    fullCtx.drawImage(this.videoEl, 0, 0, vw, vh, offX, 0, drawW, drawH);
+    fullCtx.drawImage(this.videoEl, sx, sy, sw, sh, 0, 0, DUO_CAM_W, DUO_CAM_H);
     fullCtx.restore();
-    if (offX > 0) {
-      fullCtx.drawImage(this.duoFullCanvas, offX, 0, 1, DUO_CAM_H, 0, 0, offX, DUO_CAM_H);
-    }
-    const rightEdgeX = offX + drawW;
-    const rightPadW = DUO_CAM_W - rightEdgeX;
-    if (rightPadW > 0) {
-      fullCtx.drawImage(this.duoFullCanvas, rightEdgeX - 1, 0, 1, DUO_CAM_H, rightEdgeX, 0, rightPadW, DUO_CAM_H);
-    }
     this.leftCropCanvas.getContext("2d")?.drawImage(this.duoFullCanvas, DUO_LEFT_X, DUO_BOX_Y, DUO_BOX_SIZE, DUO_BOX_SIZE, 0, 0, DUO_BOX_SIZE, DUO_BOX_SIZE);
     this.rightCropCanvas.getContext("2d")?.drawImage(this.duoFullCanvas, DUO_RIGHT_X, DUO_BOX_Y, DUO_BOX_SIZE, DUO_BOX_SIZE, 0, 0, DUO_BOX_SIZE, DUO_BOX_SIZE);
     return true;

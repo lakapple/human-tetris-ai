@@ -116,8 +116,9 @@ export class CameraManager {
   }
 
   /**
-   * Draws the raw webcam video at full vertical height (zero top/bottom crop)
-   * into the 2:1 Duo frame, then extracts two 1:1 square crops (left = P1, right = P2).
+   * Center-crops (cover) the raw webcam video to an exact 2:1 Duo frame with
+   * zero left/right padding, then extracts two full 1:1 square crops
+   * (left = P1, right = P2).
    */
   public updateDuoFrames(): boolean {
     if (this.videoEl.readyState < 2 || this.videoEl.videoWidth === 0) {
@@ -126,44 +127,34 @@ export class CameraManager {
 
     const vw = this.videoEl.videoWidth;
     const vh = this.videoEl.videoHeight;
-    const drawH = DUO_CAM_H;
-    const drawW = Math.round(drawH * (vw / vh));
-    const offX = Math.round((DUO_CAM_W - drawW) / 2);
+    const targetAspect = DUO_CAM_W / DUO_CAM_H; // 2:1 (two 1:1 squares)
+    const videoAspect = vw / vh;
+
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+
+    if (videoAspect < targetAspect) {
+      // Narrower than 2:1 (e.g. 16:9 or 4:3): use full width, center-crop height
+      sh = vw / targetAspect;
+      sy = (vh - sh) / 2;
+    } else if (videoAspect > targetAspect) {
+      // Wider than 2:1: use full height, center-crop width
+      sw = vh * targetAspect;
+      sx = (vw - sw) / 2;
+    }
 
     const fullCtx = this.duoFullCanvas.getContext("2d");
     if (!fullCtx) return false;
-
-    fullCtx.fillStyle = "#0f172a";
-    fullCtx.fillRect(0, 0, DUO_CAM_W, DUO_CAM_H);
 
     fullCtx.save();
     if (this.mirror) {
       fullCtx.translate(DUO_CAM_W, 0);
       fullCtx.scale(-1, 1);
     }
-    fullCtx.drawImage(this.videoEl, 0, 0, vw, vh, offX, 0, drawW, drawH);
+    fullCtx.drawImage(this.videoEl, sx, sy, sw, sh, 0, 0, DUO_CAM_W, DUO_CAM_H);
     fullCtx.restore();
-
-    // Replicate outermost pixel columns to fill any horizontal pillarbox
-    // (preserving 100% vertical height while matching augment-data.ts border replication).
-    if (offX > 0) {
-      fullCtx.drawImage(this.duoFullCanvas, offX, 0, 1, DUO_CAM_H, 0, 0, offX, DUO_CAM_H);
-    }
-    const rightEdgeX = offX + drawW;
-    const rightPadW = DUO_CAM_W - rightEdgeX;
-    if (rightPadW > 0) {
-      fullCtx.drawImage(
-        this.duoFullCanvas,
-        rightEdgeX - 1,
-        0,
-        1,
-        DUO_CAM_H,
-        rightEdgeX,
-        0,
-        rightPadW,
-        DUO_CAM_H,
-      );
-    }
 
     this.leftCropCanvas.getContext("2d")?.drawImage(
       this.duoFullCanvas,
