@@ -308,8 +308,41 @@ function generateCharacterSvg(pose: PoseSpec, legColor = "#e43d30"): string {
 `;
 }
 
+function buildWallSilhouette(
+  pose: PoseSpec,
+  expand: number,
+  color: string,
+): string {
+  const baseLimbW = 44;
+  const baseTorsoW = 20;
+  const baseHeadR = HEAD_RADIUS + 11; // 35
+  const neckW = 36;
+  const neckTop = HEAD_CENTER.y;
+  const neckH = SHOULDER_L.y - HEAD_CENTER.y + 12;
+
+  const limbW = baseLimbW + expand * 2;
+  const torsoW = baseTorsoW + expand * 2;
+  const headStrokeAttr = expand > 0
+    ? `stroke="${color}" stroke-width="${expand * 2}"`
+    : `stroke="none"`;
+
+  return `
+    <g fill="${color}" stroke="${color}" stroke-linecap="square" stroke-linejoin="miter">
+      <rect x="${HEAD_CENTER.x - baseHeadR}" y="${HEAD_CENTER.y - baseHeadR}" width="${baseHeadR * 2}" height="${baseHeadR * 2}" rx="4" ${headStrokeAttr} />
+      <rect x="${HEAD_CENTER.x - neckW / 2}" y="${neckTop}" width="${neckW}" height="${neckH}" ${headStrokeAttr} />
+      <path d="${torsoPath()}" stroke-width="${torsoW}" />
+      <path d="${limbPath(pose.leftArm)}" fill="none" stroke-width="${limbW}" />
+      <path d="${limbPath(pose.rightArm)}" fill="none" stroke-width="${limbW}" />
+      <path d="${limbPath(pose.leftLeg)}" fill="none" stroke-width="${limbW}" />
+      <path d="${limbPath(pose.rightLeg)}" fill="none" stroke-width="${limbW}" />
+    </g>
+  `;
+}
+
 function generateWallSvg(pose: PoseSpec): string {
   const transform = "translate(96, 26) scale(1.12)";
+  const accentOutlineWidth = 7; // uniform colored outline width around cutout
+  const inkOutlineWidth = 3; // uniform crisp dark-ink outer border
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" width="640" height="480">
   <defs>
@@ -320,17 +353,22 @@ function generateWallSvg(pose: PoseSpec): string {
       <rect x="2" y="2" width="28" height="4" fill="#ffffff" fill-opacity="0.7" />
     </pattern>
 
-    <!-- Cutout mask: white = opaque wall, black = transparent punched-out hole -->
-    <mask id="cutoutMask_${pose.id}">
+    <!-- Clip wall interior to rounded panel bounds -->
+    <clipPath id="wallClip_${pose.id}">
+      <rect x="8" y="8" width="624" height="464" rx="14" />
+    </clipPath>
+
+    <!-- Cutout mask in full userSpaceOnUse coordinates so strokes are never clipped -->
+    <mask id="cutoutMask_${pose.id}" maskUnits="userSpaceOnUse" x="0" y="0" width="640" height="480">
       <rect x="0" y="0" width="640" height="480" fill="#ffffff" />
       <g transform="${transform}">
-        ${buildSilhouetteGeometry(pose, 44, HEAD_RADIUS + 11, "#000000", "#000000")}
+        ${buildWallSilhouette(pose, 0, "#000000")}
       </g>
     </mask>
   </defs>
 
   <!-- Bright retro Tetris wall panel with actual transparent cutout hole -->
-  <g mask="url(#cutoutMask_${pose.id})">
+  <g mask="url(#cutoutMask_${pose.id})" clip-path="url(#wallClip_${pose.id})">
     <rect x="8" y="8" width="624" height="464" rx="14" fill="url(#brickGrid_${pose.id})" />
 
     <!-- Colored Tetris accent border stripes -->
@@ -356,17 +394,15 @@ function generateWallSvg(pose: PoseSpec): string {
       <rect x="600" y="420" width="16" height="16" fill="#e43d30" />
     </g>
 
-    <!-- Crisp dark ink frame -->
-    <rect x="8" y="8" width="624" height="464" rx="14" fill="none" stroke="#262830" stroke-width="8" />
-  </g>
-
-  <!-- Crisp dark-ink + pose-accent rim around the entire cutout hole (including head) -->
-  <g mask="url(#cutoutMask_${pose.id})">
+    <!-- Uniform fixed-width colored outline + crisp dark-ink edge around the cutout -->
     <g transform="${transform}">
-      ${buildSilhouetteGeometry(pose, 64, HEAD_RADIUS + 20, "none", "#262830")}
-      ${buildSilhouetteGeometry(pose, 54, HEAD_RADIUS + 15, "none", pose.accent)}
+      ${buildWallSilhouette(pose, accentOutlineWidth + inkOutlineWidth, "#262830")}
+      ${buildWallSilhouette(pose, accentOutlineWidth, pose.accent)}
     </g>
   </g>
+
+  <!-- Crisp dark ink frame -->
+  <rect x="8" y="8" width="624" height="464" rx="14" fill="none" stroke="#262830" stroke-width="8" />
 
   <!-- Retro pixel nameplate banner -->
   <g>
