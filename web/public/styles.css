@@ -375,6 +375,7 @@ body.in-game .poster-sheet {
 }
 
 .game-screen {
+  position: relative;
   flex: 1;
   min-height: 0;
   height: 100%;
@@ -585,16 +586,32 @@ body.in-game .poster-sheet {
 }
 
 .duo-camera-dock {
-  position: relative;
-  margin: 0 auto;
-  height: clamp(230px, 38vh, 410px);
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 20;
+  height: clamp(180px, 28vh, 300px);
   aspect-ratio: 2 / 1;
-  max-width: 100%;
-  flex-shrink: 0;
+  max-width: calc(100% - 24px);
   background: #0f172a;
   border: 2px solid var(--ink);
   box-shadow: 4px 4px 0 var(--ink);
   overflow: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 920px) {
+  .duo-camera-dock {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    transform: none;
+    margin: 0 auto;
+    height: clamp(140px, 22vh, 220px);
+    max-width: 100%;
+    flex-shrink: 0;
+  }
 }
 
 #duo-camera-canvas {
