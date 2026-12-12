@@ -159,7 +159,7 @@ async function initInferenceBackend(preferredOrder = [
 }
 
 // web/src/ai/poseClassifier.ts
-var UNKNOWN_EXIT_HOLD_MS = 200;
+var UNKNOWN_EXIT_HOLD_MS = 360;
 function computePadBox(imgH, imgW, targetH, targetW) {
   const targetAspect = targetW / targetH;
   const aspect = imgW / imgH;

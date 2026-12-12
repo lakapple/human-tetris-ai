@@ -2,7 +2,7 @@ import { normalizeModelLabel } from "../poses.ts";
 import type { InferenceBackend, Keypoint, ModelLabel, PosePrediction } from "../types.ts";
 import { getPoseNet, getTf, initInferenceBackend } from "./backend.ts";
 
-const UNKNOWN_EXIT_HOLD_MS = 200;
+const UNKNOWN_EXIT_HOLD_MS = 360;
 
 interface ModelMetadata {
   modelName?: string;
