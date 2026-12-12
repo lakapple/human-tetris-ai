@@ -159,6 +159,7 @@ async function initInferenceBackend(preferredOrder = [
 }
 
 // web/src/ai/poseClassifier.ts
+var UNKNOWN_EXIT_HOLD_MS = 200;
 function computePadBox(imgH, imgW, targetH, targetW) {
   const targetAspect = targetW / targetH;
   const aspect = imgW / imgH;
@@ -269,6 +270,9 @@ var PoseClassifierInstance = class {
   posenetModel = null;
   disposed = false;
   smoothedKeypoints = [];
+  committedLabel = "unknown";
+  pendingLabel = null;
+  pendingSinceMs = 0;
   constructor(name) {
     this.name = name;
   }
@@ -431,11 +435,53 @@ var PoseClassifierInstance = class {
     const rawKeypoints = normalizePoseKeypoints(primaryPose, this.inputRes.width, this.inputRes.height, srcW, srcH);
     const keypoints = this.smoothKeypoints(rawKeypoints);
     const rawLabel = this.labels[bestIdx] ?? "unknown";
+    const detectedLabel = normalizeModelLabel(rawLabel);
+    const { topLabel, topConfidence } = this.applyUnknownExitDebounce(detectedLabel, Math.max(0, bestProb), probabilities, performance.now());
     return {
-      topLabel: normalizeModelLabel(rawLabel),
-      topConfidence: Math.max(0, bestProb),
+      topLabel,
+      topConfidence,
       probabilities,
       keypoints
+    };
+  }
+  applyUnknownExitDebounce(detectedLabel, detectedConfidence, probabilities, nowMs) {
+    if (this.committedLabel === "unknown") {
+      if (detectedLabel === "unknown") {
+        this.pendingLabel = null;
+        this.pendingSinceMs = 0;
+        return {
+          topLabel: "unknown",
+          topConfidence: detectedConfidence
+        };
+      }
+      if (this.pendingLabel !== detectedLabel) {
+        this.pendingLabel = detectedLabel;
+        this.pendingSinceMs = nowMs;
+        return {
+          topLabel: "unknown",
+          topConfidence: probabilities.unknown ?? 0
+        };
+      }
+      if (nowMs - this.pendingSinceMs < UNKNOWN_EXIT_HOLD_MS) {
+        return {
+          topLabel: "unknown",
+          topConfidence: probabilities.unknown ?? 0
+        };
+      }
+      this.committedLabel = detectedLabel;
+      this.pendingLabel = null;
+      this.pendingSinceMs = 0;
+      return {
+        topLabel: detectedLabel,
+        topConfidence: detectedConfidence
+      };
+    }
+    this.committedLabel = detectedLabel;
+    this.pendingLabel = null;
+    this.pendingSinceMs = 0;
+    return {
+      topLabel: detectedLabel,
+      topConfidence: detectedConfidence
     };
   }
   dispose() {
@@ -455,6 +501,9 @@ var PoseClassifierInstance = class {
     this.classifier = null;
     this.posenetModel = null;
     this.smoothedKeypoints = [];
+    this.committedLabel = "unknown";
+    this.pendingLabel = null;
+    this.pendingSinceMs = 0;
   }
   smoothKeypoints(next) {
     if (next.length === 0) {

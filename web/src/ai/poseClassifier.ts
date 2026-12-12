@@ -1,6 +1,8 @@
 import { normalizeModelLabel } from "../poses.ts";
-import type { InferenceBackend, Keypoint, PosePrediction } from "../types.ts";
+import type { InferenceBackend, Keypoint, ModelLabel, PosePrediction } from "../types.ts";
 import { getPoseNet, getTf, initInferenceBackend } from "./backend.ts";
+
+const UNKNOWN_EXIT_HOLD_MS = 200;
 
 interface ModelMetadata {
   modelName?: string;
@@ -161,6 +163,9 @@ export class PoseClassifierInstance {
   private posenetModel: any = null;
   private disposed = false;
   private smoothedKeypoints: Keypoint[] = [];
+  private committedLabel: ModelLabel = "unknown";
+  private pendingLabel: ModelLabel | null = null;
+  private pendingSinceMs = 0;
 
   constructor(name: string) {
     this.name = name;
@@ -341,12 +346,60 @@ export class PoseClassifierInstance {
     const keypoints = this.smoothKeypoints(rawKeypoints);
 
     const rawLabel = this.labels[bestIdx] ?? "unknown";
+    const detectedLabel = normalizeModelLabel(rawLabel);
+    const { topLabel, topConfidence } = this.applyUnknownExitDebounce(
+      detectedLabel,
+      Math.max(0, bestProb),
+      probabilities,
+      performance.now(),
+    );
     return {
-      topLabel: normalizeModelLabel(rawLabel),
-      topConfidence: Math.max(0, bestProb),
+      topLabel,
+      topConfidence,
       probabilities,
       keypoints,
     };
+  }
+
+  private applyUnknownExitDebounce(
+    detectedLabel: ModelLabel,
+    detectedConfidence: number,
+    probabilities: Record<string, number>,
+    nowMs: number,
+  ): { topLabel: ModelLabel; topConfidence: number } {
+    if (this.committedLabel === "unknown") {
+      if (detectedLabel === "unknown") {
+        this.pendingLabel = null;
+        this.pendingSinceMs = 0;
+        return { topLabel: "unknown", topConfidence: detectedConfidence };
+      }
+
+      if (this.pendingLabel !== detectedLabel) {
+        this.pendingLabel = detectedLabel;
+        this.pendingSinceMs = nowMs;
+        return {
+          topLabel: "unknown",
+          topConfidence: probabilities.unknown ?? 0,
+        };
+      }
+
+      if (nowMs - this.pendingSinceMs < UNKNOWN_EXIT_HOLD_MS) {
+        return {
+          topLabel: "unknown",
+          topConfidence: probabilities.unknown ?? 0,
+        };
+      }
+
+      this.committedLabel = detectedLabel;
+      this.pendingLabel = null;
+      this.pendingSinceMs = 0;
+      return { topLabel: detectedLabel, topConfidence: detectedConfidence };
+    }
+
+    this.committedLabel = detectedLabel;
+    this.pendingLabel = null;
+    this.pendingSinceMs = 0;
+    return { topLabel: detectedLabel, topConfidence: detectedConfidence };
   }
 
   public dispose(): void {
@@ -368,6 +421,9 @@ export class PoseClassifierInstance {
     this.classifier = null;
     this.posenetModel = null;
     this.smoothedKeypoints = [];
+    this.committedLabel = "unknown";
+    this.pendingLabel = null;
+    this.pendingSinceMs = 0;
   }
 
   private smoothKeypoints(next: Keypoint[]): Keypoint[] {
