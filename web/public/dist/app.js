@@ -159,21 +159,6 @@ async function initInferenceBackend(preferredOrder = [
 }
 
 // web/src/ai/poseClassifier.ts
-var BODY_KEYPOINTS = /* @__PURE__ */ new Set([
-  "leftShoulder",
-  "rightShoulder",
-  "leftElbow",
-  "rightElbow",
-  "leftWrist",
-  "rightWrist",
-  "leftHip",
-  "rightHip",
-  "leftKnee",
-  "rightKnee",
-  "leftAnkle",
-  "rightAnkle"
-]);
-var MIN_VISIBLE_BODY_KEYPOINTS = 6;
 function computePadBox(imgH, imgW, targetH, targetW) {
   const targetAspect = targetW / targetH;
   const aspect = imgW / imgH;
@@ -284,8 +269,6 @@ var PoseClassifierInstance = class {
   posenetModel = null;
   disposed = false;
   smoothedKeypoints = [];
-  focusBox = null;
-  missedFocusFrames = 0;
   constructor(name) {
     this.name = name;
   }
@@ -391,19 +374,9 @@ var PoseClassifierInstance = class {
     const posenet = getPoseNet();
     const srcW = inputCanvas.width || this.inputRes.width;
     const srcH = inputCanvas.height || this.inputRes.height;
-    const cropRect = this.getCropRect(srcW, srcH);
     const outTensors = tf.tidy(() => {
       const img = tf.browser.fromPixels(inputCanvas);
-      const cropped = cropRect.side < srcW || cropRect.side < srcH ? tf.slice(img, [
-        cropRect.y0,
-        cropRect.x0,
-        0
-      ], [
-        cropRect.side,
-        cropRect.side,
-        3
-      ]) : img;
-      const resized = padAndResizeTo(tf, cropped, this.inputRes.height, this.inputRes.width);
+      const resized = padAndResizeTo(tf, img, this.inputRes.height, this.inputRes.width);
       const { heatmapScores, offsets, displacementFwd, displacementBwd } = this.posenetModel.baseModel.predict(resized);
       const concat = tf.concat([
         heatmapScores,
@@ -455,23 +428,12 @@ var PoseClassifierInstance = class {
     }
     const rawPoses = posenet.decodeMultiplePoses(scoresBuf, offsetsBuf, fwdBuf, bwdBuf, this.outputStride, 3, 0.5, 20);
     const primaryPose = selectPrimaryPose(rawPoses, this.inputRes.width, this.inputRes.height);
-    const cropKeypoints = normalizePoseKeypoints(primaryPose, this.inputRes.width, this.inputRes.height, cropRect.side, cropRect.side);
-    const rawKeypoints = cropKeypoints.map((kp) => ({
-      part: kp.part,
-      score: kp.score,
-      position: {
-        x: Math.max(0, Math.min(1, (cropRect.x0 + kp.position.x * cropRect.side) / srcW)),
-        y: Math.max(0, Math.min(1, (cropRect.y0 + kp.position.y * cropRect.side) / srcH))
-      }
-    }));
-    this.updateFocusBox(rawKeypoints);
+    const rawKeypoints = normalizePoseKeypoints(primaryPose, this.inputRes.width, this.inputRes.height, srcW, srcH);
     const keypoints = this.smoothKeypoints(rawKeypoints);
-    const visibleBodyCount = rawKeypoints.filter((kp) => BODY_KEYPOINTS.has(kp.part) && kp.score >= 0.35).length;
-    const rawLabel = visibleBodyCount >= MIN_VISIBLE_BODY_KEYPOINTS ? this.labels[bestIdx] ?? "unknown" : "unknown";
-    const topLabel = normalizeModelLabel(rawLabel);
+    const rawLabel = this.labels[bestIdx] ?? "unknown";
     return {
-      topLabel,
-      topConfidence: topLabel === "unknown" && visibleBodyCount < MIN_VISIBLE_BODY_KEYPOINTS ? 1 : Math.max(0, bestProb),
+      topLabel: normalizeModelLabel(rawLabel),
+      topConfidence: Math.max(0, bestProb),
       probabilities,
       keypoints
     };
@@ -493,89 +455,6 @@ var PoseClassifierInstance = class {
     this.classifier = null;
     this.posenetModel = null;
     this.smoothedKeypoints = [];
-    this.focusBox = null;
-    this.missedFocusFrames = 0;
-  }
-  getCropRect(srcW, srcH) {
-    const fullSide = Math.min(srcW, srcH);
-    if (!this.focusBox) {
-      return {
-        x0: 0,
-        y0: 0,
-        side: fullSide
-      };
-    }
-    const side = Math.max(32, Math.min(fullSide, Math.round(this.focusBox.side * fullSide)));
-    const x0 = Math.max(0, Math.min(srcW - side, Math.round(this.focusBox.cx * srcW - side / 2)));
-    const y0 = Math.max(0, Math.min(srcH - side, Math.round(this.focusBox.cy * srcH - side / 2)));
-    return {
-      x0,
-      y0,
-      side
-    };
-  }
-  captureFocusedPng(inputCanvas) {
-    try {
-      const srcW = inputCanvas.width || this.inputRes.width;
-      const srcH = inputCanvas.height || this.inputRes.height;
-      const { x0, y0, side } = this.getCropRect(srcW, srcH);
-      const canvas = document.createElement("canvas");
-      canvas.width = side;
-      canvas.height = side;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      ctx.drawImage(inputCanvas, x0, y0, side, side, 0, 0, side, side);
-      return canvas.toDataURL("image/png");
-    } catch {
-      return null;
-    }
-  }
-  updateFocusBox(keypoints) {
-    const valid = keypoints.filter((kp) => kp.score >= 0.35);
-    const hasAnkle = valid.some((kp) => kp.part === "leftAnkle" || kp.part === "rightAnkle");
-    if (valid.length < 7 || !hasAnkle) {
-      this.missedFocusFrames++;
-      if (this.missedFocusFrames >= 3) {
-        this.focusBox = null;
-      } else if (this.focusBox) {
-        this.focusBox = {
-          cx: this.focusBox.cx + (0.5 - this.focusBox.cx) * 0.35,
-          cy: this.focusBox.cy + (0.5 - this.focusBox.cy) * 0.35,
-          side: this.focusBox.side + (1 - this.focusBox.side) * 0.35
-        };
-      }
-      return;
-    }
-    this.missedFocusFrames = 0;
-    let minX = 1;
-    let maxX = 0;
-    let minY = 1;
-    let maxY = 0;
-    for (const kp of valid) {
-      minX = Math.min(minX, kp.position.x);
-      maxX = Math.max(maxX, kp.position.x);
-      minY = Math.min(minY, kp.position.y);
-      maxY = Math.max(maxY, kp.position.y);
-    }
-    const bw = maxX - minX;
-    const bh = maxY - minY;
-    const targetCx = (minX + maxX) / 2;
-    const targetCy = (minY + maxY) / 2 - bh * 0.03;
-    const targetSide = Math.max(0.72, Math.min(1, Math.max(bw * 1.55, bh * 1.38)));
-    if (!this.focusBox) {
-      this.focusBox = {
-        cx: targetCx,
-        cy: targetCy,
-        side: targetSide
-      };
-      return;
-    }
-    const alpha = 0.25;
-    this.focusBox = {
-      cx: this.focusBox.cx + (targetCx - this.focusBox.cx) * alpha,
-      cy: this.focusBox.cy + (targetCy - this.focusBox.cy) * alpha,
-      side: this.focusBox.side + (targetSide - this.focusBox.side) * alpha
-    };
   }
   smoothKeypoints(next) {
     if (next.length === 0) {
@@ -2145,22 +2024,22 @@ var ResultModal = class {
   hide() {
     this.modalEl.classList.add("hidden");
   }
-  renderDebugHtml(title, dataUrl, metaLines, filename) {
+  renderDebugHtml(dataUrl, metaLines, filename) {
     if (!dataUrl) return "";
     return `
       <div class="debug-snapshot-box">
         <div class="debug-snapshot-head">
-          <span>${title}</span>
+          <span>DEBUG \u2022 \u1EA2NH CH\u1EE4P CU\u1ED0I C\xD9NG</span>
           <a class="btn-pixel btn-light debug-download-btn" href="${dataUrl}" download="${filename}">
             \u2B07 T\u1EA3i PNG
           </a>
         </div>
-        <img class="debug-snapshot-img" src="${dataUrl}" alt="${title}" />
-        ${metaLines.length > 0 ? `<div class="debug-meta">${metaLines.join("<br />")}</div>` : ""}
+        <img class="debug-snapshot-img" src="${dataUrl}" alt="Last frame debug snapshot" />
+        <div class="debug-meta">${metaLines.join("<br />")}</div>
       </div>
     `;
   }
-  showSingle(state, debugPngUrl, debugMode, focusedPngUrl = null) {
+  showSingle(state, debugPngUrl, debugMode) {
     let debugHtml = "";
     if (debugMode) {
       const ts = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
@@ -2170,17 +2049,13 @@ var ResultModal = class {
         mode: "single",
         timestamp: ts,
         dataUrl: debugPngUrl,
-        focusedDataUrl: focusedPngUrl,
         targetPose: state.wall.targetPose,
         prediction: pred
       };
-      debugHtml = [
-        this.renderDebugHtml("DEBUG \u2022 \u1EA2NH G\u1ED0C CU\u1ED0I C\xD9NG", debugPngUrl, [
-          `T\u01B0\u1EDDng cu\u1ED1i: <strong>${state.wall.targetPose}</strong> \u2022 AI: <strong>${pred.topLabel}</strong> (${(pred.topConfidence * 100).toFixed(1)}%)`,
-          topProbs ? `Top 3: ${topProbs}` : ""
-        ].filter(Boolean), `human-tetris-single-${ts}.png`),
-        this.renderDebugHtml("DEBUG \u2022 \u1EA2NH SAU AUTO-FOCUS CROP", focusedPngUrl, [], `human-tetris-single-focus-${ts}.png`)
-      ].join("");
+      debugHtml = this.renderDebugHtml(debugPngUrl, [
+        `T\u01B0\u1EDDng cu\u1ED1i: <strong>${state.wall.targetPose}</strong> \u2022 AI: <strong>${pred.topLabel}</strong> (${(pred.topConfidence * 100).toFixed(1)}%)`,
+        topProbs ? `Top 3: ${topProbs}` : ""
+      ].filter(Boolean), `human-tetris-single-${ts}.png`);
     }
     this.titleEl.textContent = "K\u1EBET TH\xDAC L\u01AF\u1EE2T CH\u01A0I";
     this.bodyEl.innerHTML = `
@@ -2193,10 +2068,7 @@ var ResultModal = class {
     `;
     this.modalEl.classList.remove("hidden");
   }
-  showDuo(match, debugPngUrl, debugMode, focusedPngUrls = [
-    null,
-    null
-  ]) {
+  showDuo(match, debugPngUrl, debugMode) {
     let debugHtml = "";
     if (debugMode) {
       const ts = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
@@ -2204,7 +2076,6 @@ var ResultModal = class {
         mode: "duo",
         timestamp: ts,
         dataUrl: debugPngUrl,
-        focusedDataUrls: focusedPngUrls,
         left: {
           targetPose: match.left.wall.targetPose,
           prediction: match.left.lastPrediction
@@ -2214,14 +2085,10 @@ var ResultModal = class {
           prediction: match.right.lastPrediction
         }
       };
-      debugHtml = [
-        this.renderDebugHtml("DEBUG \u2022 \u1EA2NH G\u1ED0C DUO CU\u1ED0I C\xD9NG", debugPngUrl, [
-          `P1 t\u01B0\u1EDDng: <strong>${match.left.wall.targetPose}</strong> \u2022 AI: <strong>${match.left.lastPrediction.topLabel}</strong> (${(match.left.lastPrediction.topConfidence * 100).toFixed(1)}%)`,
-          `P2 t\u01B0\u1EDDng: <strong>${match.right.wall.targetPose}</strong> \u2022 AI: <strong>${match.right.lastPrediction.topLabel}</strong> (${(match.right.lastPrediction.topConfidence * 100).toFixed(1)}%)`
-        ], `human-tetris-duo-${ts}.png`),
-        this.renderDebugHtml("DEBUG \u2022 P1 SAU AUTO-FOCUS CROP", focusedPngUrls[0], [], `human-tetris-duo-p1-focus-${ts}.png`),
-        this.renderDebugHtml("DEBUG \u2022 P2 SAU AUTO-FOCUS CROP", focusedPngUrls[1], [], `human-tetris-duo-p2-focus-${ts}.png`)
-      ].join("");
+      debugHtml = this.renderDebugHtml(debugPngUrl, [
+        `P1 t\u01B0\u1EDDng: <strong>${match.left.wall.targetPose}</strong> \u2022 AI: <strong>${match.left.lastPrediction.topLabel}</strong> (${(match.left.lastPrediction.topConfidence * 100).toFixed(1)}%)`,
+        `P2 t\u01B0\u1EDDng: <strong>${match.right.wall.targetPose}</strong> \u2022 AI: <strong>${match.right.lastPrediction.topLabel}</strong> (${(match.right.lastPrediction.topConfidence * 100).toFixed(1)}%)`
+      ], `human-tetris-duo-${ts}.png`);
     }
     if (match.winner === "left") {
       this.titleEl.textContent = "PLAYER 1 (TR\xC1I) CHI\u1EBEN TH\u1EAENG!";
@@ -2525,7 +2392,7 @@ var HumanTetrisApp = class {
       this.laneViews[0].updateView(vid, this.singleLane.state, timeSec);
       if (this.singleLane.state.gameOver) {
         this.running = false;
-        this.resultModal.showSingle(this.singleLane.state, this.debugMode ? this.camera.captureSingleRawPng() : null, this.debugMode, this.debugMode ? this.classifiers[0]?.captureFocusedPng(this.camera.singleSquareCanvas) ?? null : null);
+        this.resultModal.showSingle(this.singleLane.state, this.debugMode ? this.camera.captureSingleRawPng() : null, this.debugMode);
         return;
       }
     } else if (this.mode === "duo" && this.duoController && this.laneViews[0] && this.laneViews[1]) {
@@ -2539,13 +2406,7 @@ var HumanTetrisApp = class {
       if (justFinished) {
         this.running = false;
         this.sound.playVictory();
-        this.resultModal.showDuo(this.duoController.getMatchState(), this.debugMode ? this.camera.captureDuoRawPng() : null, this.debugMode, this.debugMode ? [
-          this.classifiers[0]?.captureFocusedPng(this.camera.leftCropCanvas) ?? null,
-          this.classifiers[1]?.captureFocusedPng(this.camera.rightCropCanvas) ?? null
-        ] : [
-          null,
-          null
-        ]);
+        this.resultModal.showDuo(this.duoController.getMatchState(), this.debugMode ? this.camera.captureDuoRawPng() : null, this.debugMode);
         return;
       }
     }
