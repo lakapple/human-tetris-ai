@@ -159,7 +159,7 @@ async function initInferenceBackend(preferredOrder = [
 }
 
 // web/src/ai/poseClassifier.ts
-var UNKNOWN_EXIT_HOLD_MS = 360;
+var PROB_EMA_ALPHA = 0.6;
 function computePadBox(imgH, imgW, targetH, targetW) {
   const targetAspect = targetW / targetH;
   const aspect = imgW / imgH;
@@ -270,9 +270,7 @@ var PoseClassifierInstance = class {
   posenetModel = null;
   disposed = false;
   smoothedKeypoints = [];
-  committedLabel = "unknown";
-  pendingLabel = null;
-  pendingSinceMs = 0;
+  smoothedProbs = null;
   constructor(name) {
     this.name = name;
   }
@@ -418,13 +416,16 @@ var PoseClassifierInstance = class {
       outTensors.displacementFwd.dispose();
       outTensors.displacementBwd.dispose();
     }
-    const probabilities = {};
+    const rawProbabilities = {};
+    for (let i = 0; i < this.labels.length; i++) {
+      const label = this.labels[i];
+      rawProbabilities[label] = probsData[i] ?? 0;
+    }
+    const probabilities = this.smoothProbabilities(rawProbabilities);
     let bestIdx = 0;
     let bestProb = -1;
     for (let i = 0; i < this.labels.length; i++) {
-      const label = this.labels[i];
-      const p = probsData[i] ?? 0;
-      probabilities[label] = p;
+      const p = probabilities[this.labels[i]] ?? 0;
       if (p > bestProb) {
         bestProb = p;
         bestIdx = i;
@@ -435,53 +436,31 @@ var PoseClassifierInstance = class {
     const rawKeypoints = normalizePoseKeypoints(primaryPose, this.inputRes.width, this.inputRes.height, srcW, srcH);
     const keypoints = this.smoothKeypoints(rawKeypoints);
     const rawLabel = this.labels[bestIdx] ?? "unknown";
-    const detectedLabel = normalizeModelLabel(rawLabel);
-    const { topLabel, topConfidence } = this.applyUnknownExitDebounce(detectedLabel, Math.max(0, bestProb), probabilities, performance.now());
     return {
-      topLabel,
-      topConfidence,
+      topLabel: normalizeModelLabel(rawLabel),
+      topConfidence: Math.max(0, bestProb),
       probabilities,
       keypoints
     };
   }
-  applyUnknownExitDebounce(detectedLabel, detectedConfidence, probabilities, nowMs) {
-    if (this.committedLabel === "unknown") {
-      if (detectedLabel === "unknown") {
-        this.pendingLabel = null;
-        this.pendingSinceMs = 0;
-        return {
-          topLabel: "unknown",
-          topConfidence: detectedConfidence
-        };
-      }
-      if (this.pendingLabel !== detectedLabel) {
-        this.pendingLabel = detectedLabel;
-        this.pendingSinceMs = nowMs;
-        return {
-          topLabel: "unknown",
-          topConfidence: probabilities.unknown ?? 0
-        };
-      }
-      if (nowMs - this.pendingSinceMs < UNKNOWN_EXIT_HOLD_MS) {
-        return {
-          topLabel: "unknown",
-          topConfidence: probabilities.unknown ?? 0
-        };
-      }
-      this.committedLabel = detectedLabel;
-      this.pendingLabel = null;
-      this.pendingSinceMs = 0;
+  smoothProbabilities(raw) {
+    if (!this.smoothedProbs) {
+      this.smoothedProbs = {
+        ...raw
+      };
       return {
-        topLabel: detectedLabel,
-        topConfidence: detectedConfidence
+        ...this.smoothedProbs
       };
     }
-    this.committedLabel = detectedLabel;
-    this.pendingLabel = null;
-    this.pendingSinceMs = 0;
+    const next = {};
+    for (const label of this.labels) {
+      const prev = this.smoothedProbs[label] ?? 0;
+      const cur = raw[label] ?? 0;
+      next[label] = prev + (cur - prev) * PROB_EMA_ALPHA;
+    }
+    this.smoothedProbs = next;
     return {
-      topLabel: detectedLabel,
-      topConfidence: detectedConfidence
+      ...next
     };
   }
   dispose() {
@@ -501,9 +480,7 @@ var PoseClassifierInstance = class {
     this.classifier = null;
     this.posenetModel = null;
     this.smoothedKeypoints = [];
-    this.committedLabel = "unknown";
-    this.pendingLabel = null;
-    this.pendingSinceMs = 0;
+    this.smoothedProbs = null;
   }
   smoothKeypoints(next) {
     if (next.length === 0) {

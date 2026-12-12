@@ -1,8 +1,8 @@
 import { normalizeModelLabel } from "../poses.ts";
-import type { InferenceBackend, Keypoint, ModelLabel, PosePrediction } from "../types.ts";
+import type { InferenceBackend, Keypoint, PosePrediction } from "../types.ts";
 import { getPoseNet, getTf, initInferenceBackend } from "./backend.ts";
 
-const UNKNOWN_EXIT_HOLD_MS = 360;
+const PROB_EMA_ALPHA = 0.6;
 
 interface ModelMetadata {
   modelName?: string;
@@ -163,9 +163,7 @@ export class PoseClassifierInstance {
   private posenetModel: any = null;
   private disposed = false;
   private smoothedKeypoints: Keypoint[] = [];
-  private committedLabel: ModelLabel = "unknown";
-  private pendingLabel: ModelLabel | null = null;
-  private pendingSinceMs = 0;
+  private smoothedProbs: Record<string, number> | null = null;
 
   constructor(name: string) {
     this.name = name;
@@ -305,14 +303,17 @@ export class PoseClassifierInstance {
       outTensors.displacementBwd.dispose();
     }
 
-    const probabilities: Record<string, number> = {};
-    let bestIdx = 0;
-    let bestProb = -1;
-
+    const rawProbabilities: Record<string, number> = {};
     for (let i = 0; i < this.labels.length; i++) {
       const label = this.labels[i];
-      const p = probsData[i] ?? 0;
-      probabilities[label] = p;
+      rawProbabilities[label] = probsData[i] ?? 0;
+    }
+
+    const probabilities = this.smoothProbabilities(rawProbabilities);
+    let bestIdx = 0;
+    let bestProb = -1;
+    for (let i = 0; i < this.labels.length; i++) {
+      const p = probabilities[this.labels[i]] ?? 0;
       if (p > bestProb) {
         bestProb = p;
         bestIdx = i;
@@ -346,60 +347,29 @@ export class PoseClassifierInstance {
     const keypoints = this.smoothKeypoints(rawKeypoints);
 
     const rawLabel = this.labels[bestIdx] ?? "unknown";
-    const detectedLabel = normalizeModelLabel(rawLabel);
-    const { topLabel, topConfidence } = this.applyUnknownExitDebounce(
-      detectedLabel,
-      Math.max(0, bestProb),
-      probabilities,
-      performance.now(),
-    );
     return {
-      topLabel,
-      topConfidence,
+      topLabel: normalizeModelLabel(rawLabel),
+      topConfidence: Math.max(0, bestProb),
       probabilities,
       keypoints,
     };
   }
 
-  private applyUnknownExitDebounce(
-    detectedLabel: ModelLabel,
-    detectedConfidence: number,
-    probabilities: Record<string, number>,
-    nowMs: number,
-  ): { topLabel: ModelLabel; topConfidence: number } {
-    if (this.committedLabel === "unknown") {
-      if (detectedLabel === "unknown") {
-        this.pendingLabel = null;
-        this.pendingSinceMs = 0;
-        return { topLabel: "unknown", topConfidence: detectedConfidence };
-      }
-
-      if (this.pendingLabel !== detectedLabel) {
-        this.pendingLabel = detectedLabel;
-        this.pendingSinceMs = nowMs;
-        return {
-          topLabel: "unknown",
-          topConfidence: probabilities.unknown ?? 0,
-        };
-      }
-
-      if (nowMs - this.pendingSinceMs < UNKNOWN_EXIT_HOLD_MS) {
-        return {
-          topLabel: "unknown",
-          topConfidence: probabilities.unknown ?? 0,
-        };
-      }
-
-      this.committedLabel = detectedLabel;
-      this.pendingLabel = null;
-      this.pendingSinceMs = 0;
-      return { topLabel: detectedLabel, topConfidence: detectedConfidence };
+  private smoothProbabilities(
+    raw: Record<string, number>,
+  ): Record<string, number> {
+    if (!this.smoothedProbs) {
+      this.smoothedProbs = { ...raw };
+      return { ...this.smoothedProbs };
     }
-
-    this.committedLabel = detectedLabel;
-    this.pendingLabel = null;
-    this.pendingSinceMs = 0;
-    return { topLabel: detectedLabel, topConfidence: detectedConfidence };
+    const next: Record<string, number> = {};
+    for (const label of this.labels) {
+      const prev = this.smoothedProbs[label] ?? 0;
+      const cur = raw[label] ?? 0;
+      next[label] = prev + (cur - prev) * PROB_EMA_ALPHA;
+    }
+    this.smoothedProbs = next;
+    return { ...next };
   }
 
   public dispose(): void {
@@ -421,9 +391,7 @@ export class PoseClassifierInstance {
     this.classifier = null;
     this.posenetModel = null;
     this.smoothedKeypoints = [];
-    this.committedLabel = "unknown";
-    this.pendingLabel = null;
-    this.pendingSinceMs = 0;
+    this.smoothedProbs = null;
   }
 
   private smoothKeypoints(next: Keypoint[]): Keypoint[] {
