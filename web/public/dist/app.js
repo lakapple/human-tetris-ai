@@ -1838,7 +1838,6 @@ var LaneView = class {
         <div class="target-overlay">
           <img class="target-sprite" alt="Target Pose" />
           <div class="target-info">
-            <div class="target-label">T\u01AF TH\u1EBE T\u01AF\u1EDCNG</div>
             <div class="target-name" data-role="target-name">-</div>
             <div class="target-hint" data-role="target-hint"></div>
           </div>

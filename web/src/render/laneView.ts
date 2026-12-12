@@ -61,7 +61,6 @@ export class LaneView {
         <div class="target-overlay">
           <img class="target-sprite" alt="Target Pose" />
           <div class="target-info">
-            <div class="target-label">TƯ THẾ TƯỜNG</div>
             <div class="target-name" data-role="target-name">-</div>
             <div class="target-hint" data-role="target-hint"></div>
           </div>

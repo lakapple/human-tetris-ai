@@ -552,13 +552,6 @@ body.in-game .poster-sheet {
   flex-shrink: 0;
 }
 
-.target-label {
-  font-family: "Pixelify Sans", monospace;
-  font-size: 0.84rem;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
 .target-name {
   font-weight: 800;
   font-size: 1.25rem;
