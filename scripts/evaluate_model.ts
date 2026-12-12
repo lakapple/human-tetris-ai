@@ -15,6 +15,7 @@ import * as tf from "npm:@tensorflow/tfjs@3.21.0";
 import * as posenet from "npm:@tensorflow-models/posenet@2.2.2";
 import "npm:@tensorflow/tfjs-backend-wasm@3.21.0";
 import jpeg from "npm:jpeg-js@0.4.4";
+import UPNG from "npm:upng-js@2.1.0";
 import { extname, join, resolve } from "jsr:@std/path@1";
 import { walk } from "jsr:@std/fs@1";
 
@@ -42,7 +43,26 @@ interface ModelJson {
   weightsManifest: WeightsManifestEntry[];
 }
 
-const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg"]);
+const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png"]);
+
+function decodeImageRGB(
+  bytes: Uint8Array,
+  ext: string,
+): { data: Uint8Array; width: number; height: number } {
+  if (ext === ".png") {
+    const png = UPNG.decode(bytes);
+    const rgba = new Uint8Array(UPNG.toRGBA8(png)[0]);
+    const rgb = new Uint8Array(png.width * png.height * 3);
+    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+      rgb[j] = rgba[i];
+      rgb[j + 1] = rgba[i + 1];
+      rgb[j + 2] = rgba[i + 2];
+    }
+    return { data: rgb, width: png.width, height: png.height };
+  }
+  const decoded = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: false });
+  return { data: decoded.data, width: decoded.width, height: decoded.height };
+}
 
 function padAndResizeTo(
   imageTensor: tf.Tensor3D,
@@ -211,7 +231,7 @@ async function main() {
     for (const imgPath of images) {
       try {
         const bytes = await Deno.readFile(imgPath);
-        const decoded = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: false });
+        const decoded = decodeImageRGB(bytes, extname(imgPath).toLowerCase());
 
         const probs = tf.tidy(() => {
           const img = tf.tensor3d(decoded.data, [decoded.height, decoded.width, 3], "int32");
