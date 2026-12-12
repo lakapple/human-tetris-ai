@@ -2,7 +2,7 @@ import { extname, join, resolve } from "@std/path";
 
 const PORT = Number(Deno.env.get("PORT") ?? "8000");
 const PUBLIC_ROOT = resolve("web/public");
-const MODEL_ROOT = resolve(Deno.env.get("MODEL_DIR") ?? "iteration_2/model");
+const MODEL_ROOT = resolve(Deno.env.get("MODEL_DIR") ?? "iterations/iteration_3/model");
 const DEBUG_MODE = Deno.env.get("DEBUG") === "1" || Deno.env.get("DEBUG") === "true";
 console.log(`Serving model from: ${MODEL_ROOT} (debug=${DEBUG_MODE})`);
 
