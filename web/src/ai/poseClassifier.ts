@@ -346,6 +346,16 @@ export class PoseClassifierInstance {
     );
     const keypoints = this.smoothKeypoints(rawKeypoints);
 
+    if (!primaryPose) {
+      this.smoothedProbs = null;
+      return {
+        topLabel: "unknown",
+        topConfidence: 1,
+        probabilities,
+        keypoints,
+      };
+    }
+
     const rawLabel = this.labels[bestIdx] ?? "unknown";
     return {
       topLabel: normalizeModelLabel(rawLabel),

@@ -435,6 +435,15 @@ var PoseClassifierInstance = class {
     const primaryPose = selectPrimaryPose(rawPoses, this.inputRes.width, this.inputRes.height);
     const rawKeypoints = normalizePoseKeypoints(primaryPose, this.inputRes.width, this.inputRes.height, srcW, srcH);
     const keypoints = this.smoothKeypoints(rawKeypoints);
+    if (!primaryPose) {
+      this.smoothedProbs = null;
+      return {
+        topLabel: "unknown",
+        topConfidence: 1,
+        probabilities,
+        keypoints
+      };
+    }
     const rawLabel = this.labels[bestIdx] ?? "unknown";
     return {
       topLabel: normalizeModelLabel(rawLabel),
