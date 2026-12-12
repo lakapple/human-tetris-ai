@@ -575,8 +575,8 @@ body.in-game .poster-sheet {
   position: absolute;
   right: 10px;
   bottom: 10px;
-  width: 28%;
-  max-width: 280px;
+  width: 34%;
+  max-width: 360px;
   aspect-ratio: 1 / 1;
   background: #1e293b;
   border: 2px solid var(--ink);
@@ -587,7 +587,7 @@ body.in-game .poster-sheet {
 .duo-camera-dock {
   position: relative;
   margin: 0 auto;
-  height: clamp(190px, 32vh, 330px);
+  height: clamp(230px, 38vh, 410px);
   aspect-ratio: 2 / 1;
   max-width: 100%;
   flex-shrink: 0;
