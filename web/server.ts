@@ -61,6 +61,9 @@ const MIME_TYPES: Record<string, string> = {
   ".bin": "application/octet-stream",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".otf": "font/otf",
+  ".ttf": "font/ttf",
+  ".woff2": "font/woff2",
 };
 
 function safeResolve(root: string, relPath: string): string | null {

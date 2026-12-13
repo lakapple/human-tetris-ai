@@ -1,4 +1,13 @@
+@font-face {
+  font-family: "SVN-Determination Sans";
+  src: url("/fonts/SVN-Determination_Sans.otf") format("opentype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
+  --font-game: "SVN-Determination Sans", "Pixelify Sans", monospace;
   --paper: #ffffff;
   --paper-soft: #f7f8fb;
   --ink: #262830;
@@ -26,8 +35,15 @@ body {
     linear-gradient(to bottom, rgba(38, 40, 48, 0.04) 1px, transparent 1px);
   background-size: 28px 28px;
   color: var(--ink);
-  font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-game);
   padding: 20px 16px 40px;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 .hidden {
@@ -71,7 +87,7 @@ body {
 
 .brand-titles h1 {
   margin: 0;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: clamp(2.1rem, 4.6vw, 3.3rem);
   font-weight: 700;
   line-height: 1;
@@ -146,7 +162,7 @@ body {
   place-items: center;
   width: 34px;
   height: 34px;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 1.1rem;
   font-weight: 700;
   color: #ffffff;
@@ -195,7 +211,7 @@ body {
 
 .mode-chip {
   width: fit-content;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 0.82rem;
   font-weight: 700;
   padding: 2px 8px;
@@ -231,7 +247,7 @@ body {
   border: 2px solid var(--ink);
   box-shadow: 3px 3px 0 var(--ink);
   padding: 11px 18px;
-  font-family: "Be Vietnam Pro", sans-serif;
+  font-family: var(--font-game);
   font-weight: 800;
   font-size: 0.95rem;
   transition: transform 0.08s ease, box-shadow 0.08s ease;
@@ -481,7 +497,7 @@ body.in-game .poster-sheet {
   color: #ffffff;
   border: 2px solid var(--ink);
   padding: 2px 8px;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -649,7 +665,7 @@ body.in-game .poster-sheet {
   padding: 10px 22px;
   border: 3px solid var(--ink);
   box-shadow: 4px 4px 0 var(--ink);
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -703,7 +719,7 @@ body.in-game .poster-sheet {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 8px;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -733,7 +749,7 @@ body.in-game .poster-sheet {
 
 .modal-card h2 {
   margin-top: 0;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 1.7rem;
 }
 
@@ -775,7 +791,7 @@ body.in-game .poster-sheet {
 }
 
 .stat-box strong {
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 1.5rem;
   color: var(--blue);
 }
@@ -821,7 +837,7 @@ body.in-game .poster-sheet {
   width: 100%;
   box-sizing: border-box;
   padding: 11px 14px;
-  font-family: "Be Vietnam Pro", sans-serif;
+  font-family: var(--font-game);
   font-size: 1rem;
   font-weight: 600;
   color: var(--ink);
@@ -848,7 +864,7 @@ body.in-game .poster-sheet {
 }
 
 .rank-banner strong {
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 1.2rem;
   color: var(--blue);
 }
@@ -863,7 +879,7 @@ body.in-game .poster-sheet {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 0.95rem;
   font-weight: 700;
 }
@@ -884,7 +900,7 @@ body.in-game .poster-sheet {
 
 .leaderboard-table th {
   background: var(--paper);
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-size: 0.82rem;
   text-transform: uppercase;
   border-bottom: 2px solid var(--ink);
@@ -893,13 +909,13 @@ body.in-game .poster-sheet {
 .leaderboard-table .col-rank {
   width: 54px;
   text-align: center;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-weight: 700;
 }
 
 .leaderboard-table .col-num {
   text-align: right;
-  font-family: "Pixelify Sans", monospace;
+  font-family: var(--font-game);
   font-weight: 700;
 }
 

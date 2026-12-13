@@ -907,7 +907,7 @@ var CameraManager = class {
     ctx.strokeRect(lx, by, bw, bh);
     ctx.strokeStyle = rightAccent;
     ctx.strokeRect(rx, by, bw, bh);
-    ctx.font = "bold 13px monospace";
+    ctx.font = 'bold 14px "SVN-Determination Sans", monospace';
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillStyle = "rgba(255,255,255,0.92)";
