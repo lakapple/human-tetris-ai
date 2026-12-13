@@ -998,7 +998,9 @@ var HOLD_REQUIRED_SEC = 1.5;
 var FLICKER_GRACE_SEC = 0.1;
 var DEFAULT_CONFIDENCE_THRESHOLD = 0.65;
 var BASE_WALL_DURATION_SEC = 6;
-var MIN_WALL_DURATION_SEC = 2;
+var MIN_SPEED_MULTIPLIER = 1;
+var SPEED_STEP_PER_PASS = 0.14;
+var MISS_SPEED_PENALTY = 0.3;
 var PASSING_ANIM_DURATION_SEC = 0.4;
 var IMPACT_ANIM_DURATION_SEC = 0.75;
 function createNeutralPrediction() {
@@ -1008,12 +1010,16 @@ function createNeutralPrediction() {
     probabilities: {}
   };
 }
-function computeSpeedMultiplier(streak) {
-  return Number((1 + Math.max(0, streak) * 0.14).toFixed(2));
+function computeNextSpeedOnPass(currentMultiplier) {
+  return Number((Math.max(MIN_SPEED_MULTIPLIER, currentMultiplier) + SPEED_STEP_PER_PASS).toFixed(2));
 }
-function computeWallDuration(streak) {
-  const mult = 1 + Math.max(0, streak) * 0.14;
-  return Math.max(MIN_WALL_DURATION_SEC, BASE_WALL_DURATION_SEC / mult);
+function computeSpeedOnMiss(currentMultiplier) {
+  const reduced = currentMultiplier * (1 - MISS_SPEED_PENALTY);
+  return Math.max(MIN_SPEED_MULTIPLIER, Number(reduced.toFixed(2)));
+}
+function computeWallDuration(speedMultiplier) {
+  const safeMult = Math.max(MIN_SPEED_MULTIPLIER, speedMultiplier);
+  return BASE_WALL_DURATION_SEC / safeMult;
 }
 function pickRandomActivePose(previousPose, rng = Math.random) {
   const candidates = previousPose ? ACTIVE_POSES.filter((p) => p !== previousPose) : ACTIVE_POSES;
@@ -1039,9 +1045,9 @@ var GameLane = class {
       bestStreak: 0,
       score: 0,
       wallsCleared: 0,
-      speedMultiplier: 1,
+      speedMultiplier: MIN_SPEED_MULTIPLIER,
       gameOver: false,
-      wall: this.createWall(null, 0),
+      wall: this.createWall(null, MIN_SPEED_MULTIPLIER),
       lastEvent: null,
       lastPrediction: createNeutralPrediction()
     };
@@ -1060,20 +1066,20 @@ var GameLane = class {
       bestStreak: 0,
       score: 0,
       wallsCleared: 0,
-      speedMultiplier: 1,
+      speedMultiplier: MIN_SPEED_MULTIPLIER,
       gameOver: false,
-      wall: this.createWall(null, 0),
+      wall: this.createWall(null, MIN_SPEED_MULTIPLIER),
       lastEvent: null,
       lastPrediction: createNeutralPrediction()
     };
   }
-  createWall(previousPose, streak) {
+  createWall(previousPose, speedMultiplier) {
     const targetPose = this.nextPoseProvider(previousPose);
     return {
       id: this.nextWallId++,
       targetPose,
       progress: 0,
-      duration: computeWallDuration(streak),
+      duration: computeWallDuration(speedMultiplier),
       status: "approaching",
       holdElapsed: 0,
       flickerTimer: 0,
@@ -1110,7 +1116,7 @@ var GameLane = class {
         this.state.bestStreak = Math.max(this.state.bestStreak, this.state.streak);
         this.state.wallsCleared += 1;
         this.state.score += 100 + this.state.streak * 25;
-        this.state.speedMultiplier = computeSpeedMultiplier(this.state.streak);
+        this.state.speedMultiplier = computeNextSpeedOnPass(this.state.speedMultiplier);
         const ev = {
           type: "pass",
           pose: wall.targetPose,
@@ -1134,7 +1140,7 @@ var GameLane = class {
         wall.holdElapsed = 0;
         this.state.lives = Math.max(0, this.state.lives - 1);
         this.state.streak = 0;
-        this.state.speedMultiplier = computeSpeedMultiplier(0);
+        this.state.speedMultiplier = computeSpeedOnMiss(this.state.speedMultiplier);
         if (this.state.lives <= 0) {
           this.state.gameOver = true;
           const ev2 = {
@@ -1161,13 +1167,13 @@ var GameLane = class {
       wall.effectTimer += safeDt;
       wall.progress += safeDt / PASSING_ANIM_DURATION_SEC * 0.45;
       if (wall.effectTimer >= PASSING_ANIM_DURATION_SEC) {
-        this.state.wall = this.createWall(wall.targetPose, this.state.streak);
+        this.state.wall = this.createWall(wall.targetPose, this.state.speedMultiplier);
       }
       return null;
     }
     wall.effectTimer += safeDt;
     if (wall.effectTimer >= IMPACT_ANIM_DURATION_SEC) {
-      this.state.wall = this.createWall(wall.targetPose, this.state.streak);
+      this.state.wall = this.createWall(wall.targetPose, this.state.speedMultiplier);
     }
     return null;
   }

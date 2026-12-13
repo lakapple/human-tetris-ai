@@ -3,6 +3,9 @@ import { ACTIVE_POSES, UNKNOWN_LABEL } from "../poses.ts";
 import { DuoController } from "./duoController.ts";
 import {
   BASE_WALL_DURATION_SEC,
+  computeNextSpeedOnPass,
+  computeSpeedOnMiss,
+  computeWallDuration,
   GameLane,
   HOLD_REQUIRED_SEC,
   MAX_LIVES,
@@ -158,4 +161,57 @@ Deno.test("DuoController declares winner immediately when one player loses all 3
   assertEquals(duo.left.state.gameOver, true);
   assertEquals(duo.right.state.gameOver, false);
   assertEquals(duo.winner, "right");
+});
+
+Deno.test("Speed scales uncapped past 3.0x and drops by 30% (min 1.0x) when streak is lost", () => {
+  // Uncapped wall duration past 3.0x (previously clamped at 2.0s)
+  assertEquals(computeWallDuration(4.0), BASE_WALL_DURATION_SEC / 4.0); // 1.5s
+  assertEquals(computeWallDuration(6.0), BASE_WALL_DURATION_SEC / 6.0); // 1.0s
+  assertEquals(computeSpeedOnMiss(4.0), 2.8);
+  assertEquals(computeSpeedOnMiss(1.14), 1.0); // floored at 1.00x
+  assertEquals(computeNextSpeedOnPass(2.8), 2.94);
+
+  const lane = new GameLane({
+    playerId: "p1",
+    playerName: "P1",
+    rng: () => 0.15,
+  });
+
+  // Pass 22 walls -> speedMultiplier = 1 + 22 * 0.14 = 4.08x (> 3.0x)
+  for (let i = 0; i < 22; i++) {
+    const pose = lane.state.wall.targetPose;
+    let passed = false;
+    for (let s = 0; s < 200; s++) {
+      const ev = lane.update(0.05, pred(pose, 0.95));
+      if (ev?.type === "pass") {
+        passed = true;
+        break;
+      }
+    }
+    assert(passed, `Expected pass on wall #${i + 1}`);
+    stepLane(lane, 0.5, 0.05, () => pred(UNKNOWN_LABEL, 0.9));
+  }
+
+  assertEquals(lane.state.speedMultiplier, 4.08);
+  assert(
+    lane.state.wall.duration < 1.5,
+    `Expected wall duration < 1.5s at 4.08x, got ${lane.state.wall.duration}`,
+  );
+
+  // Miss 1 wall -> streak resets to 0, speed drops by 30% (4.08 * 0.7 = 2.86)
+  let hit = false;
+  for (let s = 0; s < 100; s++) {
+    const ev = lane.update(0.05, pred(UNKNOWN_LABEL, 0.95));
+    if (ev?.type === "hit") {
+      hit = true;
+      break;
+    }
+  }
+  assert(hit);
+  assertEquals(lane.state.streak, 0);
+  assertEquals(lane.state.speedMultiplier, 2.86);
+
+  // Next wall spawns using the reduced 2.86x speed (not 1.0x)
+  stepLane(lane, 0.85, 0.05, () => pred(UNKNOWN_LABEL, 0.95));
+  assertEquals(lane.state.wall.duration, BASE_WALL_DURATION_SEC / 2.86);
 });

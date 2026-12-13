@@ -12,7 +12,9 @@ export const HOLD_REQUIRED_SEC = 1.5;
 export const FLICKER_GRACE_SEC = 0.1;
 export const DEFAULT_CONFIDENCE_THRESHOLD = 0.65;
 export const BASE_WALL_DURATION_SEC = 6.0;
-export const MIN_WALL_DURATION_SEC = 2.0;
+export const MIN_SPEED_MULTIPLIER = 1.0;
+export const SPEED_STEP_PER_PASS = 0.14;
+export const MISS_SPEED_PENALTY = 0.3;
 export const PASSING_ANIM_DURATION_SEC = 0.4;
 export const IMPACT_ANIM_DURATION_SEC = 0.75;
 
@@ -32,13 +34,18 @@ export function createNeutralPrediction(): PosePrediction {
   };
 }
 
-export function computeSpeedMultiplier(streak: number): number {
-  return Number((1 + Math.max(0, streak) * 0.14).toFixed(2));
+export function computeNextSpeedOnPass(currentMultiplier: number): number {
+  return Number((Math.max(MIN_SPEED_MULTIPLIER, currentMultiplier) + SPEED_STEP_PER_PASS).toFixed(2));
 }
 
-export function computeWallDuration(streak: number): number {
-  const mult = 1 + Math.max(0, streak) * 0.14;
-  return Math.max(MIN_WALL_DURATION_SEC, BASE_WALL_DURATION_SEC / mult);
+export function computeSpeedOnMiss(currentMultiplier: number): number {
+  const reduced = currentMultiplier * (1 - MISS_SPEED_PENALTY);
+  return Math.max(MIN_SPEED_MULTIPLIER, Number(reduced.toFixed(2)));
+}
+
+export function computeWallDuration(speedMultiplier: number): number {
+  const safeMult = Math.max(MIN_SPEED_MULTIPLIER, speedMultiplier);
+  return BASE_WALL_DURATION_SEC / safeMult;
 }
 
 export function pickRandomActivePose(
@@ -79,9 +86,9 @@ export class GameLane {
       bestStreak: 0,
       score: 0,
       wallsCleared: 0,
-      speedMultiplier: 1,
+      speedMultiplier: MIN_SPEED_MULTIPLIER,
       gameOver: false,
-      wall: this.createWall(null, 0),
+      wall: this.createWall(null, MIN_SPEED_MULTIPLIER),
       lastEvent: null,
       lastPrediction: createNeutralPrediction(),
     };
@@ -101,21 +108,21 @@ export class GameLane {
       bestStreak: 0,
       score: 0,
       wallsCleared: 0,
-      speedMultiplier: 1,
+      speedMultiplier: MIN_SPEED_MULTIPLIER,
       gameOver: false,
-      wall: this.createWall(null, 0),
+      wall: this.createWall(null, MIN_SPEED_MULTIPLIER),
       lastEvent: null,
       lastPrediction: createNeutralPrediction(),
     };
   }
 
-  private createWall(previousPose: ActivePoseId | null, streak: number): WallState {
+  private createWall(previousPose: ActivePoseId | null, speedMultiplier: number): WallState {
     const targetPose = this.nextPoseProvider(previousPose);
     return {
       id: this.nextWallId++,
       targetPose,
       progress: 0,
-      duration: computeWallDuration(streak),
+      duration: computeWallDuration(speedMultiplier),
       status: "approaching",
       holdElapsed: 0,
       flickerTimer: 0,
@@ -161,7 +168,7 @@ export class GameLane {
         this.state.bestStreak = Math.max(this.state.bestStreak, this.state.streak);
         this.state.wallsCleared += 1;
         this.state.score += 100 + this.state.streak * 25;
-        this.state.speedMultiplier = computeSpeedMultiplier(this.state.streak);
+        this.state.speedMultiplier = computeNextSpeedOnPass(this.state.speedMultiplier);
 
         const ev: LaneEvent = {
           type: "pass",
@@ -195,7 +202,7 @@ export class GameLane {
 
         this.state.lives = Math.max(0, this.state.lives - 1);
         this.state.streak = 0;
-        this.state.speedMultiplier = computeSpeedMultiplier(0);
+        this.state.speedMultiplier = computeSpeedOnMiss(this.state.speedMultiplier);
 
         if (this.state.lives <= 0) {
           this.state.gameOver = true;
@@ -226,7 +233,7 @@ export class GameLane {
       wall.effectTimer += safeDt;
       wall.progress += (safeDt / PASSING_ANIM_DURATION_SEC) * 0.45;
       if (wall.effectTimer >= PASSING_ANIM_DURATION_SEC) {
-        this.state.wall = this.createWall(wall.targetPose, this.state.streak);
+        this.state.wall = this.createWall(wall.targetPose, this.state.speedMultiplier);
       }
       return null;
     }
@@ -234,7 +241,7 @@ export class GameLane {
     // wall.status === "impact"
     wall.effectTimer += safeDt;
     if (wall.effectTimer >= IMPACT_ANIM_DURATION_SEC) {
-      this.state.wall = this.createWall(wall.targetPose, this.state.streak);
+      this.state.wall = this.createWall(wall.targetPose, this.state.speedMultiplier);
     }
     return null;
   }
