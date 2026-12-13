@@ -1,10 +1,56 @@
-import { extname, join, resolve } from "@std/path";
+import { dirname, extname, join, resolve } from "@std/path";
+import {
+  DEFAULT_TOP_LIMIT,
+  type LeaderboardEntry,
+  type LeaderboardSubmission,
+  recordLeaderboardEntry,
+  sortLeaderboard,
+} from "./src/game/leaderboard.ts";
 
 const PORT = Number(Deno.env.get("PORT") ?? "8000");
 const PUBLIC_ROOT = resolve("web/public");
 const MODEL_ROOT = resolve(Deno.env.get("MODEL_DIR") ?? "iterations/iteration_3/model");
+const LEADERBOARD_FILE = resolve("web/data/leaderboard.json");
 const DEBUG_MODE = Deno.env.get("DEBUG") === "1" || Deno.env.get("DEBUG") === "true";
 console.log(`Serving model from: ${MODEL_ROOT} (debug=${DEBUG_MODE})`);
+
+let leaderboardEntries: LeaderboardEntry[] = await loadLeaderboard();
+
+async function loadLeaderboard(): Promise<LeaderboardEntry[]> {
+  try {
+    const raw = await Deno.readTextFile(LEADERBOARD_FILE);
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return sortLeaderboard(parsed as LeaderboardEntry[]);
+    }
+  } catch (err) {
+    if (!(err instanceof Deno.errors.NotFound)) {
+      console.warn("Could not load leaderboard file:", err);
+    }
+  }
+  return [];
+}
+
+async function saveLeaderboard(entries: LeaderboardEntry[]): Promise<void> {
+  try {
+    await Deno.mkdir(dirname(LEADERBOARD_FILE), { recursive: true });
+    await Deno.writeTextFile(LEADERBOARD_FILE, JSON.stringify(entries, null, 2));
+  } catch (err) {
+    if (!(err instanceof Deno.errors.PermissionDenied)) {
+      console.warn("Could not persist leaderboard file:", err);
+    }
+  }
+}
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store, must-revalidate",
+    },
+  });
+}
 
 const MIME_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -55,13 +101,33 @@ Deno.serve({ port: PORT }, async (req: Request): Promise<Response> => {
   let pathname = decodeURIComponent(url.pathname);
 
   if (pathname === "/api/config") {
-    return new Response(JSON.stringify({ debug: DEBUG_MODE }), {
-      status: 200,
-      headers: {
-        "content-type": "application/json; charset=utf-8",
-        "cache-control": "no-store, must-revalidate",
-      },
-    });
+    return jsonResponse({ debug: DEBUG_MODE });
+  }
+
+  if (pathname === "/api/leaderboard") {
+    if (req.method === "GET") {
+      return jsonResponse({
+        entries: leaderboardEntries.slice(0, DEFAULT_TOP_LIMIT),
+        totalPlayers: leaderboardEntries.length,
+      });
+    }
+    if (req.method === "POST") {
+      try {
+        const body = (await req.json()) as Partial<LeaderboardSubmission>;
+        const { entries, response } = recordLeaderboardEntry(leaderboardEntries, {
+          playerName: body.playerName ?? "",
+          score: Number(body.score ?? 0),
+          wallsCleared: Number(body.wallsCleared ?? 0),
+          bestStreak: Number(body.bestStreak ?? 0),
+        });
+        leaderboardEntries = entries;
+        await saveLeaderboard(leaderboardEntries);
+        return jsonResponse(response, 201);
+      } catch {
+        return jsonResponse({ error: "Invalid leaderboard payload" }, 400);
+      }
+    }
+    return jsonResponse({ error: "Method Not Allowed" }, 405);
   }
 
   if (pathname.startsWith("/model/")) {

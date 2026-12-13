@@ -1268,6 +1268,16 @@ var DuoController = class {
   }
 };
 
+// web/src/game/leaderboard.ts
+var DEFAULT_PLAYER_NAME = "Ng\u01B0\u1EDDi Ch\u01A1i";
+var MAX_PLAYER_NAME_LENGTH = 24;
+function sanitizePlayerName(raw) {
+  if (typeof raw !== "string") return DEFAULT_PLAYER_NAME;
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  if (!normalized) return DEFAULT_PLAYER_NAME;
+  return normalized.slice(0, MAX_PLAYER_NAME_LENGTH);
+}
+
 // web/src/render/stageGeometry.ts
 var CHAR_MIN_CONFIDENCE = 0.45;
 var CHAR_CENTER_Y_NORM = 0.62;
@@ -2041,6 +2051,9 @@ function loadAllSprites() {
 }
 
 // web/src/ui/resultModal.ts
+function escapeHtml(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
 var ResultModal = class {
   modalEl = document.getElementById("result-modal");
   titleEl = document.getElementById("result-title");
@@ -2073,7 +2086,60 @@ var ResultModal = class {
       </div>
     `;
   }
-  showSingle(state, debugPngUrl, debugMode) {
+  renderLeaderboardRow(entry, rank, isCurrent) {
+    const rankLabel = rank === 1 ? "\u{1F947} 1" : rank === 2 ? "\u{1F948} 2" : rank === 3 ? "\u{1F949} 3" : `#${rank}`;
+    const rowClass = isCurrent ? "is-current-player" : "";
+    const badge = isCurrent ? '<span class="you-badge">B\u1EA1n</span>' : "";
+    return `
+      <tr class="${rowClass}">
+        <td class="col-rank">${rankLabel}</td>
+        <td>${escapeHtml(entry.playerName)}${badge}</td>
+        <td class="col-num">${entry.wallsCleared}</td>
+        <td class="col-num">${entry.score}</td>
+      </tr>
+    `;
+  }
+  renderLeaderboardHtml(playerName, leaderboard) {
+    if (!leaderboard) {
+      return `
+        <div class="rank-banner">
+          Ng\u01B0\u1EDDi ch\u01A1i: <strong>${escapeHtml(playerName)}</strong>
+        </div>
+      `;
+    }
+    const currentId = leaderboard.entry.id;
+    const inTop = leaderboard.top.some((item) => item.id === currentId);
+    const rows = leaderboard.top.map((item, idx) => this.renderLeaderboardRow(item, idx + 1, item.id === currentId));
+    if (!inTop) {
+      rows.push(`<tr class="is-separator"><td colspan="4">\u2022 \u2022 \u2022</td></tr>`);
+      rows.push(this.renderLeaderboardRow(leaderboard.entry, leaderboard.rank, true));
+    }
+    return `
+      <div class="rank-banner">
+        \u{1F3C6} ${escapeHtml(leaderboard.entry.playerName)} \u0111\u1EE9ng <strong>TOP ${leaderboard.rank}</strong> / ${leaderboard.totalPlayers} l\u01B0\u1EE3t ch\u01A1i!
+      </div>
+      <div class="leaderboard-box">
+        <div class="leaderboard-head">
+          <span>B\u1EA2NG X\u1EBEP H\u1EA0NG (TOP ${leaderboard.top.length})</span>
+          <span>T\u1ED5ng: ${leaderboard.totalPlayers}</span>
+        </div>
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th class="col-rank">H\u1EA1ng</th>
+              <th>T\xEAn</th>
+              <th class="col-num">T\u01B0\u1EDDng</th>
+              <th class="col-num">\u0110i\u1EC3m</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+  showSingle(state, debugPngUrl, debugMode, leaderboard = null) {
     let debugHtml = "";
     if (debugMode) {
       const ts = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
@@ -2091,8 +2157,10 @@ var ResultModal = class {
         topProbs ? `Top 3: ${topProbs}` : ""
       ].filter(Boolean), `human-tetris-single-${ts}.png`);
     }
+    const leaderboardHtml = this.renderLeaderboardHtml(state.playerName, leaderboard);
     this.titleEl.textContent = "K\u1EBET TH\xDAC L\u01AF\u1EE2T CH\u01A0I";
     this.bodyEl.innerHTML = `
+      ${leaderboardHtml}
       <div class="stat-grid">
         <div class="stat-box"><span>\u0110i\u1EC3m s\u1ED1</span><strong>${state.score}</strong></div>
         <div class="stat-box"><span>T\u01B0\u1EDDng \u0111\xE3 qua</span><strong>${state.wallsCleared}</strong></div>
@@ -2161,6 +2229,7 @@ var HumanTetrisApp = class {
   camera;
   resultModal;
   mode = "single";
+  singlePlayerName = DEFAULT_PLAYER_NAME;
   debugMode = false;
   confidenceThreshold = DEFAULT_CONFIDENCE_THRESHOLD;
   classifiers = [];
@@ -2184,6 +2253,9 @@ var HumanTetrisApp = class {
   loadingOverlayEl = document.getElementById("loading-overlay");
   loadingTextEl = document.getElementById("loading-text");
   cameraNoticeEl = document.getElementById("camera-notice");
+  nameModalEl = document.getElementById("name-modal");
+  nameFormEl = document.getElementById("name-form");
+  nameInputEl = document.getElementById("single-player-name");
   mirrorToggleEl = document.getElementById("opt-mirror");
   muteToggleEl = document.getElementById("opt-mute");
   thresholdSliderEl = document.getElementById("opt-threshold");
@@ -2198,9 +2270,30 @@ var HumanTetrisApp = class {
         this.showLobby();
       }
     });
+    this.loadSavedPlayerName();
     this.renderSpriteGallery();
     this.bindEvents();
     this.loadRuntimeConfig();
+  }
+  loadSavedPlayerName() {
+    try {
+      const saved = localStorage.getItem("human_tetris_player_name");
+      if (saved) {
+        this.singlePlayerName = sanitizePlayerName(saved);
+      }
+    } catch {
+    }
+  }
+  openNameModal() {
+    this.nameInputEl.value = this.singlePlayerName === DEFAULT_PLAYER_NAME ? "" : this.singlePlayerName;
+    this.nameModalEl.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      this.nameInputEl.focus();
+      this.nameInputEl.select();
+    });
+  }
+  closeNameModal() {
+    this.nameModalEl.classList.add("hidden");
   }
   async loadRuntimeConfig() {
     try {
@@ -2234,7 +2327,25 @@ var HumanTetrisApp = class {
   }
   bindEvents() {
     document.getElementById("btn-start-single")?.addEventListener("click", () => {
+      this.openNameModal();
+    });
+    this.nameFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.singlePlayerName = sanitizePlayerName(this.nameInputEl.value);
+      try {
+        localStorage.setItem("human_tetris_player_name", this.singlePlayerName);
+      } catch {
+      }
+      this.closeNameModal();
       this.startMode("single");
+    });
+    document.getElementById("btn-name-cancel")?.addEventListener("click", () => {
+      this.closeNameModal();
+    });
+    this.nameModalEl.addEventListener("click", (e) => {
+      if (e.target === this.nameModalEl) {
+        this.closeNameModal();
+      }
     });
     document.getElementById("btn-start-duo")?.addEventListener("click", () => {
       this.startMode("duo");
@@ -2338,10 +2449,10 @@ var HumanTetrisApp = class {
         this.duoCamDockEl.classList.add("hidden");
         this.singleLane = new GameLane({
           playerId: "single",
-          playerName: "Ng\u01B0\u1EDDi Ch\u01A1i",
+          playerName: this.singlePlayerName,
           confidenceThreshold: this.confidenceThreshold
         });
-        const view = new LaneView("Ng\u01B0\u1EDDi Ch\u01A1i", "SINGLE", true);
+        const view = new LaneView(this.singlePlayerName, "SINGLE", true);
         this.arenaEl.appendChild(view.root);
         await view.initRenderer(this.sprites, true);
         this.laneViews = [
@@ -2408,6 +2519,29 @@ var HumanTetrisApp = class {
       await new Promise((r) => setTimeout(r, 8));
     }
   }
+  async finishSingleMatch(state, debugPngUrl) {
+    let leaderboard = null;
+    try {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          playerName: state.playerName,
+          score: state.score,
+          wallsCleared: state.wallsCleared,
+          bestStreak: state.bestStreak
+        })
+      });
+      if (res.ok) {
+        leaderboard = await res.json();
+      }
+    } catch {
+      leaderboard = null;
+    }
+    this.resultModal.showSingle(state, debugPngUrl, this.debugMode, leaderboard);
+  }
   handleLaneAudio(ev) {
     if (!ev) return;
     if (ev.type === "pass") this.sound.playPass(ev.streak);
@@ -2426,7 +2560,8 @@ var HumanTetrisApp = class {
       this.laneViews[0].updateView(vid, this.singleLane.state, timeSec);
       if (this.singleLane.state.gameOver) {
         this.running = false;
-        this.resultModal.showSingle(this.singleLane.state, this.debugMode ? this.camera.captureSingleRawPng() : null, this.debugMode);
+        const debugPngUrl = this.debugMode ? this.camera.captureSingleRawPng() : null;
+        void this.finishSingleMatch(this.singleLane.state, debugPngUrl);
         return;
       }
     } else if (this.mode === "duo" && this.duoController && this.laneViews[0] && this.laneViews[1]) {

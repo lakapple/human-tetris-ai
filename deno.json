@@ -10,7 +10,7 @@
   "tasks": {
     "sprites": "deno run --allow-write scripts/generate_sprites.ts",
     "build": "deno bundle --platform browser web/src/main.ts -o web/public/dist/app.js",
-    "start": "deno run --allow-net --allow-read --allow-env=PORT,MODEL_DIR,DEBUG web/server.ts",
+    "start": "deno run --allow-net --allow-read --allow-write --allow-env=PORT,MODEL_DIR,DEBUG web/server.ts",
     "dev": "deno task sprites && deno task build && DEBUG=1 deno task start",
     "test": "deno test"
   },

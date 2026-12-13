@@ -1,4 +1,14 @@
+import type { LeaderboardEntry, LeaderboardResponse } from "../game/leaderboard.ts";
 import type { DuoMatchState, LaneState } from "../types.ts";
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
 
 export interface ResultModalCallbacks {
   onReplay: () => void;
@@ -49,10 +59,78 @@ export class ResultModal {
     `;
   }
 
+  private renderLeaderboardRow(
+    entry: LeaderboardEntry,
+    rank: number,
+    isCurrent: boolean,
+  ): string {
+    const rankLabel = rank === 1 ? "🥇 1" : rank === 2 ? "🥈 2" : rank === 3 ? "🥉 3" : `#${rank}`;
+    const rowClass = isCurrent ? "is-current-player" : "";
+    const badge = isCurrent ? '<span class="you-badge">Bạn</span>' : "";
+    return `
+      <tr class="${rowClass}">
+        <td class="col-rank">${rankLabel}</td>
+        <td>${escapeHtml(entry.playerName)}${badge}</td>
+        <td class="col-num">${entry.wallsCleared}</td>
+        <td class="col-num">${entry.score}</td>
+      </tr>
+    `;
+  }
+
+  private renderLeaderboardHtml(
+    playerName: string,
+    leaderboard: LeaderboardResponse | null,
+  ): string {
+    if (!leaderboard) {
+      return `
+        <div class="rank-banner">
+          Người chơi: <strong>${escapeHtml(playerName)}</strong>
+        </div>
+      `;
+    }
+
+    const currentId = leaderboard.entry.id;
+    const inTop = leaderboard.top.some((item) => item.id === currentId);
+    const rows = leaderboard.top.map((item, idx) =>
+      this.renderLeaderboardRow(item, idx + 1, item.id === currentId)
+    );
+
+    if (!inTop) {
+      rows.push(`<tr class="is-separator"><td colspan="4">• • •</td></tr>`);
+      rows.push(this.renderLeaderboardRow(leaderboard.entry, leaderboard.rank, true));
+    }
+
+    return `
+      <div class="rank-banner">
+        🏆 ${escapeHtml(leaderboard.entry.playerName)} đứng <strong>TOP ${leaderboard.rank}</strong> / ${leaderboard.totalPlayers} lượt chơi!
+      </div>
+      <div class="leaderboard-box">
+        <div class="leaderboard-head">
+          <span>BẢNG XẾP HẠNG (TOP ${leaderboard.top.length})</span>
+          <span>Tổng: ${leaderboard.totalPlayers}</span>
+        </div>
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th class="col-rank">Hạng</th>
+              <th>Tên</th>
+              <th class="col-num">Tường</th>
+              <th class="col-num">Điểm</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
   public showSingle(
     state: LaneState,
     debugPngUrl: string | null,
     debugMode: boolean,
+    leaderboard: LeaderboardResponse | null = null,
   ): void {
     let debugHtml = "";
 
@@ -84,8 +162,11 @@ export class ResultModal {
       );
     }
 
+    const leaderboardHtml = this.renderLeaderboardHtml(state.playerName, leaderboard);
+
     this.titleEl.textContent = "KẾT THÚC LƯỢT CHƠI";
     this.bodyEl.innerHTML = `
+      ${leaderboardHtml}
       <div class="stat-grid">
         <div class="stat-box"><span>Điểm số</span><strong>${state.score}</strong></div>
         <div class="stat-box"><span>Tường đã qua</span><strong>${state.wallsCleared}</strong></div>

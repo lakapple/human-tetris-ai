@@ -3,6 +3,11 @@ import { CameraManager } from "./camera/cameraManager.ts";
 import { SoundFX } from "./game/audio.ts";
 import { DuoController } from "./game/duoController.ts";
 import {
+  DEFAULT_PLAYER_NAME,
+  type LeaderboardResponse,
+  sanitizePlayerName,
+} from "./game/leaderboard.ts";
+import {
   createNeutralPrediction,
   DEFAULT_CONFIDENCE_THRESHOLD,
   GameLane,
@@ -10,7 +15,7 @@ import {
 import { ACTIVE_POSES, POSE_META } from "./poses.ts";
 import { LaneView } from "./render/laneView.ts";
 import { type LoadedSpriteSet, loadAllSprites } from "./render/spriteLoader.ts";
-import type { GameMode, LaneEvent, PosePrediction } from "./types.ts";
+import type { GameMode, LaneEvent, LaneState, PosePrediction } from "./types.ts";
 import { ResultModal } from "./ui/resultModal.ts";
 
 class HumanTetrisApp {
@@ -20,6 +25,7 @@ class HumanTetrisApp {
   private resultModal: ResultModal;
 
   private mode: GameMode = "single";
+  private singlePlayerName = DEFAULT_PLAYER_NAME;
   private debugMode = false;
   private confidenceThreshold = DEFAULT_CONFIDENCE_THRESHOLD;
 
@@ -47,6 +53,9 @@ class HumanTetrisApp {
   private loadingOverlayEl = document.getElementById("loading-overlay") as HTMLElement;
   private loadingTextEl = document.getElementById("loading-text") as HTMLElement;
   private cameraNoticeEl = document.getElementById("camera-notice") as HTMLElement;
+  private nameModalEl = document.getElementById("name-modal") as HTMLElement;
+  private nameFormEl = document.getElementById("name-form") as HTMLFormElement;
+  private nameInputEl = document.getElementById("single-player-name") as HTMLInputElement;
 
   private mirrorToggleEl = document.getElementById("opt-mirror") as HTMLInputElement;
   private muteToggleEl = document.getElementById("opt-mute") as HTMLInputElement;
@@ -64,9 +73,35 @@ class HumanTetrisApp {
       },
     });
 
+    this.loadSavedPlayerName();
     this.renderSpriteGallery();
     this.bindEvents();
     this.loadRuntimeConfig();
+  }
+
+  private loadSavedPlayerName(): void {
+    try {
+      const saved = localStorage.getItem("human_tetris_player_name");
+      if (saved) {
+        this.singlePlayerName = sanitizePlayerName(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private openNameModal(): void {
+    this.nameInputEl.value =
+      this.singlePlayerName === DEFAULT_PLAYER_NAME ? "" : this.singlePlayerName;
+    this.nameModalEl.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      this.nameInputEl.focus();
+      this.nameInputEl.select();
+    });
+  }
+
+  private closeNameModal(): void {
+    this.nameModalEl.classList.add("hidden");
   }
 
   private async loadRuntimeConfig(): Promise<void> {
@@ -101,7 +136,26 @@ class HumanTetrisApp {
 
   private bindEvents(): void {
     document.getElementById("btn-start-single")?.addEventListener("click", () => {
+      this.openNameModal();
+    });
+    this.nameFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.singlePlayerName = sanitizePlayerName(this.nameInputEl.value);
+      try {
+        localStorage.setItem("human_tetris_player_name", this.singlePlayerName);
+      } catch {
+        // Ignore storage errors
+      }
+      this.closeNameModal();
       this.startMode("single");
+    });
+    document.getElementById("btn-name-cancel")?.addEventListener("click", () => {
+      this.closeNameModal();
+    });
+    this.nameModalEl.addEventListener("click", (e) => {
+      if (e.target === this.nameModalEl) {
+        this.closeNameModal();
+      }
     });
     document.getElementById("btn-start-duo")?.addEventListener("click", () => {
       this.startMode("duo");
@@ -221,10 +275,10 @@ class HumanTetrisApp {
         this.duoCamDockEl.classList.add("hidden");
         this.singleLane = new GameLane({
           playerId: "single",
-          playerName: "Người Chơi",
+          playerName: this.singlePlayerName,
           confidenceThreshold: this.confidenceThreshold,
         });
-        const view = new LaneView("Người Chơi", "SINGLE", true);
+        const view = new LaneView(this.singlePlayerName, "SINGLE", true);
         this.arenaEl.appendChild(view.root);
         await view.initRenderer(this.sprites, true);
         this.laneViews = [view];
@@ -290,6 +344,32 @@ class HumanTetrisApp {
     }
   }
 
+  private async finishSingleMatch(
+    state: LaneState,
+    debugPngUrl: string | null,
+  ): Promise<void> {
+    let leaderboard: LeaderboardResponse | null = null;
+    try {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          playerName: state.playerName,
+          score: state.score,
+          wallsCleared: state.wallsCleared,
+          bestStreak: state.bestStreak,
+        }),
+      });
+      if (res.ok) {
+        leaderboard = (await res.json()) as LeaderboardResponse;
+      }
+    } catch {
+      leaderboard = null;
+    }
+
+    this.resultModal.showSingle(state, debugPngUrl, this.debugMode, leaderboard);
+  }
+
   private handleLaneAudio(ev: LaneEvent | null): void {
     if (!ev) return;
     if (ev.type === "pass") this.sound.playPass(ev.streak);
@@ -315,11 +395,8 @@ class HumanTetrisApp {
 
       if (this.singleLane.state.gameOver) {
         this.running = false;
-        this.resultModal.showSingle(
-          this.singleLane.state,
-          this.debugMode ? this.camera.captureSingleRawPng() : null,
-          this.debugMode,
-        );
+        const debugPngUrl = this.debugMode ? this.camera.captureSingleRawPng() : null;
+        void this.finishSingleMatch(this.singleLane.state, debugPngUrl);
         return;
       }
     } else if (

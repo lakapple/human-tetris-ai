@@ -803,3 +803,127 @@ body.in-game .poster-sheet {
   justify-content: center;
   gap: 12px;
 }
+
+/* Name input modal & Single leaderboard */
+.name-modal-desc {
+  margin: 0 0 14px;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.name-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.name-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper-soft);
+  border: 2.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  outline: none;
+}
+
+.name-input:focus {
+  background: #ffffff;
+  border-color: var(--blue);
+}
+
+.rank-banner {
+  margin: 4px 0 12px;
+  padding: 10px 14px;
+  background: #eff6ff;
+  border: 2.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.rank-banner strong {
+  font-family: "Pixelify Sans", monospace;
+  font-size: 1.2rem;
+  color: var(--blue);
+}
+
+.leaderboard-box {
+  margin: 14px 0 18px;
+  text-align: left;
+}
+
+.leaderboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-family: "Pixelify Sans", monospace;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.leaderboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--paper-soft);
+  border: 2px solid var(--ink);
+  font-size: 0.85rem;
+}
+
+.leaderboard-table th,
+.leaderboard-table td {
+  padding: 7px 10px;
+  border-bottom: 1.5px solid rgba(38, 40, 48, 0.2);
+}
+
+.leaderboard-table th {
+  background: var(--paper);
+  font-family: "Pixelify Sans", monospace;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  border-bottom: 2px solid var(--ink);
+}
+
+.leaderboard-table .col-rank {
+  width: 54px;
+  text-align: center;
+  font-family: "Pixelify Sans", monospace;
+  font-weight: 700;
+}
+
+.leaderboard-table .col-num {
+  text-align: right;
+  font-family: "Pixelify Sans", monospace;
+  font-weight: 700;
+}
+
+.leaderboard-table tr.is-current-player {
+  background: #fef08a;
+  font-weight: 700;
+}
+
+.leaderboard-table tr.is-separator td {
+  text-align: center;
+  color: var(--muted);
+  font-weight: 700;
+  padding: 4px;
+  background: var(--paper);
+}
+
+.you-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--blue);
+  color: #ffffff;
+  border: 1.5px solid var(--ink);
+  vertical-align: middle;
+}

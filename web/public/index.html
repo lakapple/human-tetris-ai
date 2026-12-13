@@ -168,6 +168,27 @@
       </div>
     </div>
 
+    <div id="name-modal" class="overlay hidden">
+      <div class="modal-card name-modal-card">
+        <h2>CHẾ ĐỘ 1 NGƯỜI</h2>
+        <p class="name-modal-desc">Nhập tên của bạn để lưu điểm lên bảng xếp hạng:</p>
+        <form id="name-form" class="name-form">
+          <input
+            type="text"
+            id="single-player-name"
+            class="name-input"
+            maxlength="24"
+            placeholder="Ví dụ: Minh Anh"
+            autocomplete="nickname"
+          />
+          <div class="modal-actions">
+            <button type="submit" class="btn-pixel btn-blue">Bắt đầu chơi</button>
+            <button type="button" id="btn-name-cancel" class="btn-pixel btn-light">Hủy</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <div id="result-modal" class="overlay hidden">
       <div class="modal-card result-card">
         <h2 id="result-title">KẾT QUẢ</h2>
