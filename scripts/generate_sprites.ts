@@ -271,7 +271,7 @@ function blockTextureDef(pose: PoseSpec): string {
     </pattern>`;
 }
 
-function generatePoseSvg(pose: PoseSpec): string {
+function generatePoseSvg(pose: PoseSpec, legColor = "#e43d30"): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
   <defs>
     <pattern id="grid_${pose.id}" width="20" height="20" patternUnits="userSpaceOnUse">
@@ -293,7 +293,7 @@ function generatePoseSvg(pose: PoseSpec): string {
     <rect x="360" y="346" width="14" height="14" fill="#f6c927" />
     <rect x="360" y="360" width="14" height="14" fill="#f59223" />
   </g>
-  ${renderCharacterFigure(pose, "#e43d30")}
+  ${renderCharacterFigure(pose, legColor)}
 </svg>
 `;
 }
@@ -437,12 +437,17 @@ async function main() {
     console.log(`Generated ${posePath}, ${wallPath}, and ${charPath}`);
   }
 
+  const unknownPosePath = `${posesDir}/unknown.svg`;
   const unknownCharPath = `${charsDir}/unknown.svg`;
+  await Deno.writeTextFile(
+    unknownPosePath,
+    generatePoseSvg(UNKNOWN_POSE_SPEC, "#475569"),
+  );
   await Deno.writeTextFile(
     unknownCharPath,
     generateCharacterSvg(UNKNOWN_POSE_SPEC, "#475569"),
   );
-  console.log(`Generated ${unknownCharPath}`);
+  console.log(`Generated ${unknownPosePath} and ${unknownCharPath}`);
 }
 
 if (import.meta.main) {
