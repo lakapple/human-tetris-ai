@@ -170,7 +170,7 @@ export class PoseClassifierInstance {
   }
 
   public async load(
-    modelBaseUrl = "/model",
+    modelBaseUrl = "./model",
     preferredBackend?: InferenceBackend,
   ): Promise<InferenceBackend> {
     const tf = getTf();

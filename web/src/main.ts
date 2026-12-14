@@ -4,8 +4,12 @@ import { SoundFX } from "./game/audio.ts";
 import { DuoController } from "./game/duoController.ts";
 import {
   DEFAULT_PLAYER_NAME,
+  type LeaderboardEntry,
   type LeaderboardResponse,
+  type LeaderboardSubmission,
+  recordLeaderboardEntry,
   sanitizePlayerName,
+  sortLeaderboard,
 } from "./game/leaderboard.ts";
 import {
   createNeutralPrediction,
@@ -106,8 +110,9 @@ class HumanTetrisApp {
 
   private async loadRuntimeConfig(): Promise<void> {
     try {
-      const res = await fetch("/api/config", { cache: "no-store" });
-      if (res.ok) {
+      const res = await fetch("./api/config", { cache: "no-store" });
+      const contentType = res.headers.get("content-type") ?? "";
+      if (res.ok && contentType.includes("application/json")) {
         const cfg = (await res.json()) as { debug?: boolean };
         this.debugMode = Boolean(cfg.debug);
       }
@@ -269,7 +274,7 @@ class HumanTetrisApp {
       if (mode === "single") {
         this.setLoading(true, "Đang tải AI PoseNet + Classifier (WebGPU)...");
         const c = new PoseClassifierInstance("single");
-        await c.load("/model", "webgpu");
+        await c.load("./model", "webgpu");
         this.classifiers = [c];
 
         this.duoCamDockEl.classList.add("hidden");
@@ -286,8 +291,8 @@ class HumanTetrisApp {
         this.setLoading(true, "Đang tải 2 AI Models song song cho Duo Mode (WebGPU)...");
         const leftModel = new PoseClassifierInstance("duo-left");
         const rightModel = new PoseClassifierInstance("duo-right");
-        const b1 = await leftModel.load("/model", "webgpu");
-        await rightModel.load("/model", b1);
+        const b1 = await leftModel.load("./model", "webgpu");
+        await rightModel.load("./model", b1);
         this.classifiers = [leftModel, rightModel];
 
         this.duoCamDockEl.classList.remove("hidden");
@@ -344,27 +349,58 @@ class HumanTetrisApp {
     }
   }
 
+  private recordLocalLeaderboard(submission: LeaderboardSubmission): LeaderboardResponse {
+    const STORAGE_KEY = "human-tetris-leaderboard-v1";
+    let existing: LeaderboardEntry[] = [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          existing = sortLeaderboard(parsed as LeaderboardEntry[]);
+        }
+      }
+    } catch {
+      existing = [];
+    }
+
+    const { entries, response } = recordLeaderboardEntry(existing, submission);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+    return response;
+  }
+
   private async finishSingleMatch(
     state: LaneState,
     debugPngUrl: string | null,
   ): Promise<void> {
+    const submission: LeaderboardSubmission = {
+      playerName: state.playerName,
+      score: state.score,
+      wallsCleared: state.wallsCleared,
+      bestStreak: state.bestStreak,
+    };
+
     let leaderboard: LeaderboardResponse | null = null;
     try {
-      const res = await fetch("/api/leaderboard", {
+      const res = await fetch("./api/leaderboard", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          playerName: state.playerName,
-          score: state.score,
-          wallsCleared: state.wallsCleared,
-          bestStreak: state.bestStreak,
-        }),
+        body: JSON.stringify(submission),
       });
-      if (res.ok) {
+      const contentType = res.headers.get("content-type") ?? "";
+      if (res.ok && contentType.includes("application/json")) {
         leaderboard = (await res.json()) as LeaderboardResponse;
       }
     } catch {
       leaderboard = null;
+    }
+
+    if (!leaderboard) {
+      leaderboard = this.recordLocalLeaderboard(submission);
     }
 
     this.resultModal.showSingle(state, debugPngUrl, this.debugMode, leaderboard);

@@ -12,7 +12,7 @@ var ALL_MODEL_LABELS = [
   ...ACTIVE_POSES,
   UNKNOWN_LABEL
 ];
-var UNKNOWN_CHARACTER_SPRITE_URL = "/sprites/characters/unknown.svg";
+var UNKNOWN_CHARACTER_SPRITE_URL = "./sprites/characters/unknown.svg";
 var POSE_META = {
   absolute_cinema: {
     id: "absolute_cinema",
@@ -24,9 +24,9 @@ var POSE_META = {
       0.56,
       0.88
     ],
-    poseSpriteUrl: "/sprites/poses/absolute_cinema.svg",
-    wallSpriteUrl: "/sprites/walls/absolute_cinema_wall.svg",
-    characterSpriteUrl: "/sprites/characters/absolute_cinema.svg"
+    poseSpriteUrl: "./sprites/poses/absolute_cinema.svg",
+    wallSpriteUrl: "./sprites/walls/absolute_cinema_wall.svg",
+    characterSpriteUrl: "./sprites/characters/absolute_cinema.svg"
   },
   robot_left: {
     id: "robot_left",
@@ -38,9 +38,9 @@ var POSE_META = {
       0.57,
       0.14
     ],
-    poseSpriteUrl: "/sprites/poses/robot_left.svg",
-    wallSpriteUrl: "/sprites/walls/robot_left_wall.svg",
-    characterSpriteUrl: "/sprites/characters/robot_left.svg"
+    poseSpriteUrl: "./sprites/poses/robot_left.svg",
+    wallSpriteUrl: "./sprites/walls/robot_left_wall.svg",
+    characterSpriteUrl: "./sprites/characters/robot_left.svg"
   },
   robot_right: {
     id: "robot_right",
@@ -52,9 +52,9 @@ var POSE_META = {
       0.24,
       0.19
     ],
-    poseSpriteUrl: "/sprites/poses/robot_right.svg",
-    wallSpriteUrl: "/sprites/walls/robot_right_wall.svg",
-    characterSpriteUrl: "/sprites/characters/robot_right.svg"
+    poseSpriteUrl: "./sprites/poses/robot_right.svg",
+    wallSpriteUrl: "./sprites/walls/robot_right_wall.svg",
+    characterSpriteUrl: "./sprites/characters/robot_right.svg"
   },
   balance_left: {
     id: "balance_left",
@@ -66,9 +66,9 @@ var POSE_META = {
       0.7,
       0.29
     ],
-    poseSpriteUrl: "/sprites/poses/balance_left.svg",
-    wallSpriteUrl: "/sprites/walls/balance_left_wall.svg",
-    characterSpriteUrl: "/sprites/characters/balance_left.svg"
+    poseSpriteUrl: "./sprites/poses/balance_left.svg",
+    wallSpriteUrl: "./sprites/walls/balance_left_wall.svg",
+    characterSpriteUrl: "./sprites/characters/balance_left.svg"
   },
   balance_right: {
     id: "balance_right",
@@ -80,9 +80,9 @@ var POSE_META = {
       0.7,
       0.03
     ],
-    poseSpriteUrl: "/sprites/poses/balance_right.svg",
-    wallSpriteUrl: "/sprites/walls/balance_right_wall.svg",
-    characterSpriteUrl: "/sprites/characters/balance_right.svg"
+    poseSpriteUrl: "./sprites/poses/balance_right.svg",
+    wallSpriteUrl: "./sprites/walls/balance_right_wall.svg",
+    characterSpriteUrl: "./sprites/characters/balance_right.svg"
   },
   x_shaped: {
     id: "x_shaped",
@@ -94,9 +94,9 @@ var POSE_META = {
       0.66,
       0.66
     ],
-    poseSpriteUrl: "/sprites/poses/x_shaped.svg",
-    wallSpriteUrl: "/sprites/walls/x_shaped_wall.svg",
-    characterSpriteUrl: "/sprites/characters/x_shaped.svg"
+    poseSpriteUrl: "./sprites/poses/x_shaped.svg",
+    wallSpriteUrl: "./sprites/walls/x_shaped_wall.svg",
+    characterSpriteUrl: "./sprites/characters/x_shaped.svg"
   }
 };
 function isActivePose(label) {
@@ -274,7 +274,7 @@ var PoseClassifierInstance = class {
   constructor(name) {
     this.name = name;
   }
-  async load(modelBaseUrl = "/model", preferredBackend) {
+  async load(modelBaseUrl = "./model", preferredBackend) {
     const tf = getTf();
     const posenet = getPoseNet();
     const order = preferredBackend ? [
@@ -1277,11 +1277,53 @@ var DuoController = class {
 // web/src/game/leaderboard.ts
 var DEFAULT_PLAYER_NAME = "Ng\u01B0\u1EDDi Ch\u01A1i";
 var MAX_PLAYER_NAME_LENGTH = 24;
+var DEFAULT_TOP_LIMIT = 10;
 function sanitizePlayerName(raw) {
   if (typeof raw !== "string") return DEFAULT_PLAYER_NAME;
   const normalized = raw.replace(/\s+/g, " ").trim();
   if (!normalized) return DEFAULT_PLAYER_NAME;
   return normalized.slice(0, MAX_PLAYER_NAME_LENGTH);
+}
+function toNonNegativeInt(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.floor(num);
+}
+function compareLeaderboardEntries(a, b) {
+  if (b.score !== a.score) return b.score - a.score;
+  if (b.wallsCleared !== a.wallsCleared) return b.wallsCleared - a.wallsCleared;
+  if (b.bestStreak !== a.bestStreak) return b.bestStreak - a.bestStreak;
+  return a.createdAt.localeCompare(b.createdAt);
+}
+function sortLeaderboard(entries) {
+  return [
+    ...entries
+  ].sort(compareLeaderboardEntries);
+}
+function recordLeaderboardEntry(existing, submission, options) {
+  const entry = {
+    id: options?.id ?? crypto.randomUUID(),
+    playerName: sanitizePlayerName(submission.playerName),
+    score: toNonNegativeInt(submission.score),
+    wallsCleared: toNonNegativeInt(submission.wallsCleared),
+    bestStreak: toNonNegativeInt(submission.bestStreak),
+    createdAt: options?.createdAt ?? (/* @__PURE__ */ new Date()).toISOString()
+  };
+  const sorted = sortLeaderboard([
+    ...existing,
+    entry
+  ]);
+  const rank = sorted.findIndex((item) => item.id === entry.id) + 1;
+  const topLimit = options?.topLimit ?? DEFAULT_TOP_LIMIT;
+  return {
+    entries: sorted,
+    response: {
+      entry,
+      rank,
+      totalPlayers: sorted.length,
+      top: sorted.slice(0, topLimit)
+    }
+  };
 }
 
 // web/src/render/stageGeometry.ts
@@ -2303,10 +2345,11 @@ var HumanTetrisApp = class {
   }
   async loadRuntimeConfig() {
     try {
-      const res = await fetch("/api/config", {
+      const res = await fetch("./api/config", {
         cache: "no-store"
       });
-      if (res.ok) {
+      const contentType = res.headers.get("content-type") ?? "";
+      if (res.ok && contentType.includes("application/json")) {
         const cfg = await res.json();
         this.debugMode = Boolean(cfg.debug);
       }
@@ -2448,7 +2491,7 @@ var HumanTetrisApp = class {
       if (mode === "single") {
         this.setLoading(true, "\u0110ang t\u1EA3i AI PoseNet + Classifier (WebGPU)...");
         const c = new PoseClassifierInstance("single");
-        await c.load("/model", "webgpu");
+        await c.load("./model", "webgpu");
         this.classifiers = [
           c
         ];
@@ -2468,8 +2511,8 @@ var HumanTetrisApp = class {
         this.setLoading(true, "\u0110ang t\u1EA3i 2 AI Models song song cho Duo Mode (WebGPU)...");
         const leftModel = new PoseClassifierInstance("duo-left");
         const rightModel = new PoseClassifierInstance("duo-right");
-        const b1 = await leftModel.load("/model", "webgpu");
-        await rightModel.load("/model", b1);
+        const b1 = await leftModel.load("./model", "webgpu");
+        await rightModel.load("./model", b1);
         this.classifiers = [
           leftModel,
           rightModel
@@ -2525,26 +2568,52 @@ var HumanTetrisApp = class {
       await new Promise((r) => setTimeout(r, 8));
     }
   }
+  recordLocalLeaderboard(submission) {
+    const STORAGE_KEY = "human-tetris-leaderboard-v1";
+    let existing = [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          existing = sortLeaderboard(parsed);
+        }
+      }
+    } catch {
+      existing = [];
+    }
+    const { entries, response } = recordLeaderboardEntry(existing, submission);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    } catch {
+    }
+    return response;
+  }
   async finishSingleMatch(state, debugPngUrl) {
+    const submission = {
+      playerName: state.playerName,
+      score: state.score,
+      wallsCleared: state.wallsCleared,
+      bestStreak: state.bestStreak
+    };
     let leaderboard = null;
     try {
-      const res = await fetch("/api/leaderboard", {
+      const res = await fetch("./api/leaderboard", {
         method: "POST",
         headers: {
           "content-type": "application/json"
         },
-        body: JSON.stringify({
-          playerName: state.playerName,
-          score: state.score,
-          wallsCleared: state.wallsCleared,
-          bestStreak: state.bestStreak
-        })
+        body: JSON.stringify(submission)
       });
-      if (res.ok) {
+      const contentType = res.headers.get("content-type") ?? "";
+      if (res.ok && contentType.includes("application/json")) {
         leaderboard = await res.json();
       }
     } catch {
       leaderboard = null;
+    }
+    if (!leaderboard) {
+      leaderboard = this.recordLocalLeaderboard(submission);
     }
     this.resultModal.showSingle(state, debugPngUrl, this.debugMode, leaderboard);
   }
