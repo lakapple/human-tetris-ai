@@ -2304,6 +2304,8 @@ var HumanTetrisApp = class {
   nameModalEl = document.getElementById("name-modal");
   nameFormEl = document.getElementById("name-form");
   nameInputEl = document.getElementById("single-player-name");
+  leaderboardModalEl = document.getElementById("leaderboard-modal");
+  leaderboardBodyEl = document.getElementById("leaderboard-body");
   mirrorToggleEl = document.getElementById("opt-mirror");
   muteToggleEl = document.getElementById("opt-mute");
   thresholdSliderEl = document.getElementById("opt-threshold");
@@ -2342,6 +2344,91 @@ var HumanTetrisApp = class {
   }
   closeNameModal() {
     this.nameModalEl.classList.add("hidden");
+  }
+  escapeHtml(text) {
+    return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  }
+  readLocalLeaderboardEntries() {
+    const STORAGE_KEY = "human-tetris-leaderboard-v1";
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return sortLeaderboard(parsed);
+        }
+      }
+    } catch {
+    }
+    return [];
+  }
+  async openLeaderboardModal() {
+    this.leaderboardBodyEl.innerHTML = `<p class="name-modal-desc">\u0110ang t\u1EA3i b\u1EA3ng x\u1EBFp h\u1EA1ng...</p>`;
+    this.leaderboardModalEl.classList.remove("hidden");
+    let entries = [];
+    let totalPlayers = 0;
+    let loadedFromServer = false;
+    try {
+      const res = await fetch("./api/leaderboard", {
+        cache: "no-store"
+      });
+      const contentType = res.headers.get("content-type") ?? "";
+      if (res.ok && contentType.includes("application/json")) {
+        const data = await res.json();
+        entries = Array.isArray(data.entries) ? data.entries : [];
+        totalPlayers = typeof data.totalPlayers === "number" ? data.totalPlayers : entries.length;
+        loadedFromServer = true;
+      }
+    } catch {
+      loadedFromServer = false;
+    }
+    if (!loadedFromServer) {
+      const localEntries = this.readLocalLeaderboardEntries();
+      entries = localEntries.slice(0, 10);
+      totalPlayers = localEntries.length;
+    }
+    if (entries.length === 0) {
+      this.leaderboardBodyEl.innerHTML = `
+        <p class="name-modal-desc">Ch\u01B0a c\xF3 l\u01B0\u1EE3t ch\u01A1i n\xE0o. H\xE3y ch\u01A1i Single Mode \u0111\u1EC3 ghi t\xEAn l\xEAn b\u1EA3ng x\u1EBFp h\u1EA1ng!</p>
+      `;
+      return;
+    }
+    const rows = entries.map((item, idx) => {
+      const rank = idx + 1;
+      const rankLabel = rank === 1 ? "\u{1F947} 1" : rank === 2 ? "\u{1F948} 2" : rank === 3 ? "\u{1F949} 3" : `#${rank}`;
+      return `
+          <tr>
+            <td class="col-rank">${rankLabel}</td>
+            <td>${this.escapeHtml(item.playerName)}</td>
+            <td class="col-num">${item.wallsCleared}</td>
+            <td class="col-num">${item.score}</td>
+          </tr>
+        `;
+    }).join("");
+    this.leaderboardBodyEl.innerHTML = `
+      <div class="leaderboard-box">
+        <div class="leaderboard-head">
+          <span>TOP ${entries.length} NG\u01AF\u1EDCI CH\u01A0I</span>
+          <span>T\u1ED5ng: ${totalPlayers}</span>
+        </div>
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th class="col-rank">H\u1EA1ng</th>
+              <th>T\xEAn</th>
+              <th class="col-num">T\u01B0\u1EDDng</th>
+              <th class="col-num">\u0110i\u1EC3m</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+  closeLeaderboardModal() {
+    this.leaderboardModalEl.classList.add("hidden");
   }
   async loadRuntimeConfig() {
     try {
@@ -2398,6 +2485,25 @@ var HumanTetrisApp = class {
     });
     document.getElementById("btn-start-duo")?.addEventListener("click", () => {
       this.startMode("duo");
+    });
+    document.getElementById("btn-open-leaderboard")?.addEventListener("click", () => {
+      void this.openLeaderboardModal();
+    });
+    document.getElementById("btn-leaderboard-refresh")?.addEventListener("click", () => {
+      void this.openLeaderboardModal();
+    });
+    document.getElementById("btn-leaderboard-close")?.addEventListener("click", () => {
+      this.closeLeaderboardModal();
+    });
+    this.leaderboardModalEl.addEventListener("click", (e) => {
+      if (e.target === this.leaderboardModalEl) {
+        this.closeLeaderboardModal();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !this.leaderboardModalEl.classList.contains("hidden")) {
+        this.closeLeaderboardModal();
+      }
     });
     document.getElementById("btn-back-lobby")?.addEventListener("click", () => {
       this.stopMatch();

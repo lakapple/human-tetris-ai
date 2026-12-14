@@ -60,6 +60,8 @@ class HumanTetrisApp {
   private nameModalEl = document.getElementById("name-modal") as HTMLElement;
   private nameFormEl = document.getElementById("name-form") as HTMLFormElement;
   private nameInputEl = document.getElementById("single-player-name") as HTMLInputElement;
+  private leaderboardModalEl = document.getElementById("leaderboard-modal") as HTMLElement;
+  private leaderboardBodyEl = document.getElementById("leaderboard-body") as HTMLElement;
 
   private mirrorToggleEl = document.getElementById("opt-mirror") as HTMLInputElement;
   private muteToggleEl = document.getElementById("opt-mute") as HTMLInputElement;
@@ -106,6 +108,111 @@ class HumanTetrisApp {
 
   private closeNameModal(): void {
     this.nameModalEl.classList.add("hidden");
+  }
+
+  private escapeHtml(text: string): string {
+    return text
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+  }
+
+  private readLocalLeaderboardEntries(): LeaderboardEntry[] {
+    const STORAGE_KEY = "human-tetris-leaderboard-v1";
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return sortLeaderboard(parsed as LeaderboardEntry[]);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return [];
+  }
+
+  private async openLeaderboardModal(): Promise<void> {
+    this.leaderboardBodyEl.innerHTML = `<p class="name-modal-desc">Đang tải bảng xếp hạng...</p>`;
+    this.leaderboardModalEl.classList.remove("hidden");
+
+    let entries: LeaderboardEntry[] = [];
+    let totalPlayers = 0;
+    let loadedFromServer = false;
+
+    try {
+      const res = await fetch("./api/leaderboard", { cache: "no-store" });
+      const contentType = res.headers.get("content-type") ?? "";
+      if (res.ok && contentType.includes("application/json")) {
+        const data = (await res.json()) as {
+          entries?: LeaderboardEntry[];
+          totalPlayers?: number;
+        };
+        entries = Array.isArray(data.entries) ? data.entries : [];
+        totalPlayers = typeof data.totalPlayers === "number" ? data.totalPlayers : entries.length;
+        loadedFromServer = true;
+      }
+    } catch {
+      loadedFromServer = false;
+    }
+
+    if (!loadedFromServer) {
+      const localEntries = this.readLocalLeaderboardEntries();
+      entries = localEntries.slice(0, 10);
+      totalPlayers = localEntries.length;
+    }
+
+    if (entries.length === 0) {
+      this.leaderboardBodyEl.innerHTML = `
+        <p class="name-modal-desc">Chưa có lượt chơi nào. Hãy chơi Single Mode để ghi tên lên bảng xếp hạng!</p>
+      `;
+      return;
+    }
+
+    const rows = entries
+      .map((item, idx) => {
+        const rank = idx + 1;
+        const rankLabel =
+          rank === 1 ? "🥇 1" : rank === 2 ? "🥈 2" : rank === 3 ? "🥉 3" : `#${rank}`;
+        return `
+          <tr>
+            <td class="col-rank">${rankLabel}</td>
+            <td>${this.escapeHtml(item.playerName)}</td>
+            <td class="col-num">${item.wallsCleared}</td>
+            <td class="col-num">${item.score}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    this.leaderboardBodyEl.innerHTML = `
+      <div class="leaderboard-box">
+        <div class="leaderboard-head">
+          <span>TOP ${entries.length} NGƯỜI CHƠI</span>
+          <span>Tổng: ${totalPlayers}</span>
+        </div>
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th class="col-rank">Hạng</th>
+              <th>Tên</th>
+              <th class="col-num">Tường</th>
+              <th class="col-num">Điểm</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  private closeLeaderboardModal(): void {
+    this.leaderboardModalEl.classList.add("hidden");
   }
 
   private async loadRuntimeConfig(): Promise<void> {
@@ -164,6 +271,25 @@ class HumanTetrisApp {
     });
     document.getElementById("btn-start-duo")?.addEventListener("click", () => {
       this.startMode("duo");
+    });
+    document.getElementById("btn-open-leaderboard")?.addEventListener("click", () => {
+      void this.openLeaderboardModal();
+    });
+    document.getElementById("btn-leaderboard-refresh")?.addEventListener("click", () => {
+      void this.openLeaderboardModal();
+    });
+    document.getElementById("btn-leaderboard-close")?.addEventListener("click", () => {
+      this.closeLeaderboardModal();
+    });
+    this.leaderboardModalEl.addEventListener("click", (e) => {
+      if (e.target === this.leaderboardModalEl) {
+        this.closeLeaderboardModal();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !this.leaderboardModalEl.classList.contains("hidden")) {
+        this.closeLeaderboardModal();
+      }
     });
     document.getElementById("btn-back-lobby")?.addEventListener("click", () => {
       this.stopMatch();

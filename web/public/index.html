@@ -63,9 +63,12 @@
     <main id="lobby-screen" class="lobby-screen">
       <!-- Section 01: Choose Mode -->
       <section class="poster-section">
-        <div class="section-heading">
-          <span class="sec-num green">01</span>
-          <h2>CHỌN CHẾ ĐỘ CHƠI</h2>
+        <div class="section-heading-row">
+          <div class="section-heading">
+            <span class="sec-num green">01</span>
+            <h2>CHỌN CHẾ ĐỘ CHƠI</h2>
+          </div>
+          <button id="btn-open-leaderboard" type="button" class="btn-pixel btn-yellow">🏆 Bảng xếp hạng</button>
         </div>
 
         <div class="mode-grid">
@@ -192,6 +195,17 @@
             <button type="button" id="btn-name-cancel" class="btn-pixel btn-light">Hủy</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div id="leaderboard-modal" class="overlay hidden">
+      <div class="modal-card result-card">
+        <h2>🏆 BẢNG XẾP HẠNG</h2>
+        <div id="leaderboard-body"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-leaderboard-refresh" class="btn-pixel btn-yellow">↻ Làm mới</button>
+          <button type="button" id="btn-leaderboard-close" class="btn-pixel btn-light">Đóng</button>
+        </div>
       </div>
     </div>
 
