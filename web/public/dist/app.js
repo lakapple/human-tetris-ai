@@ -2143,6 +2143,7 @@ var ResultModal = class {
         <td class="col-rank">${rankLabel}</td>
         <td>${escapeHtml(entry.playerName)}${badge}</td>
         <td class="col-num">${entry.wallsCleared}</td>
+        <td class="col-num">${entry.bestStreak}</td>
         <td class="col-num">${entry.score}</td>
       </tr>
     `;
@@ -2159,7 +2160,7 @@ var ResultModal = class {
     const inTop = leaderboard.top.some((item) => item.id === currentId);
     const rows = leaderboard.top.map((item, idx) => this.renderLeaderboardRow(item, idx + 1, item.id === currentId));
     if (!inTop) {
-      rows.push(`<tr class="is-separator"><td colspan="4">\u2022 \u2022 \u2022</td></tr>`);
+      rows.push(`<tr class="is-separator"><td colspan="5">\u2022 \u2022 \u2022</td></tr>`);
       rows.push(this.renderLeaderboardRow(leaderboard.entry, leaderboard.rank, true));
     }
     return `
@@ -2177,6 +2178,7 @@ var ResultModal = class {
               <th class="col-rank">H\u1EA1ng</th>
               <th>T\xEAn</th>
               <th class="col-num">T\u01B0\u1EDDng</th>
+              <th class="col-num">Streak</th>
               <th class="col-num">\u0110i\u1EC3m</th>
             </tr>
           </thead>
@@ -2401,6 +2403,7 @@ var HumanTetrisApp = class {
             <td class="col-rank">${rankLabel}</td>
             <td>${this.escapeHtml(item.playerName)}</td>
             <td class="col-num">${item.wallsCleared}</td>
+            <td class="col-num">${item.bestStreak}</td>
             <td class="col-num">${item.score}</td>
           </tr>
         `;
@@ -2417,6 +2420,7 @@ var HumanTetrisApp = class {
               <th class="col-rank">H\u1EA1ng</th>
               <th>T\xEAn</th>
               <th class="col-num">T\u01B0\u1EDDng</th>
+              <th class="col-num">Streak</th>
               <th class="col-num">\u0110i\u1EC3m</th>
             </tr>
           </thead>

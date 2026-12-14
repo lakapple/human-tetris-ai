@@ -182,6 +182,7 @@ class HumanTetrisApp {
             <td class="col-rank">${rankLabel}</td>
             <td>${this.escapeHtml(item.playerName)}</td>
             <td class="col-num">${item.wallsCleared}</td>
+            <td class="col-num">${item.bestStreak}</td>
             <td class="col-num">${item.score}</td>
           </tr>
         `;
@@ -200,6 +201,7 @@ class HumanTetrisApp {
               <th class="col-rank">Hạng</th>
               <th>Tên</th>
               <th class="col-num">Tường</th>
+              <th class="col-num">Streak</th>
               <th class="col-num">Điểm</th>
             </tr>
           </thead>

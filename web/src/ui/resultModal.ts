@@ -72,6 +72,7 @@ export class ResultModal {
         <td class="col-rank">${rankLabel}</td>
         <td>${escapeHtml(entry.playerName)}${badge}</td>
         <td class="col-num">${entry.wallsCleared}</td>
+        <td class="col-num">${entry.bestStreak}</td>
         <td class="col-num">${entry.score}</td>
       </tr>
     `;
@@ -96,7 +97,7 @@ export class ResultModal {
     );
 
     if (!inTop) {
-      rows.push(`<tr class="is-separator"><td colspan="4">• • •</td></tr>`);
+      rows.push(`<tr class="is-separator"><td colspan="5">• • •</td></tr>`);
       rows.push(this.renderLeaderboardRow(leaderboard.entry, leaderboard.rank, true));
     }
 
@@ -115,6 +116,7 @@ export class ResultModal {
               <th class="col-rank">Hạng</th>
               <th>Tên</th>
               <th class="col-num">Tường</th>
+              <th class="col-num">Streak</th>
               <th class="col-num">Điểm</th>
             </tr>
           </thead>
